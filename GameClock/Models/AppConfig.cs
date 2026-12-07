@@ -50,6 +50,11 @@ public sealed record AppConfig
     public bool IsHotkeyEnabled { get; init; } = true;
     public IReadOnlyList<GameProfile> Games { get; init; } = Array.Empty<GameProfile>();
 
+    /// <summary>종료 임박 구간에 등록하지 않은 프로그램/바탕화면에서 쓰는 시계 설정.</summary>
+    public GameProfile DefaultProfile { get; init; } = new() { Name = "기본(게임 외 화면)" };
+
+    public ShutdownSettings Shutdown { get; init; } = new();
+
     /// <summary>최초 실행 시 채워 두는 기본 게임 목록(사용자가 자유롭게 삭제/수정 가능).</summary>
     public static AppConfig CreateDefault() => new()
     {
