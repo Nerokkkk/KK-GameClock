@@ -18,6 +18,7 @@ public partial class OverlayWindow : Window
 {
     private readonly DispatcherTimer _timer;
     private GameProfile? _profile;
+    private ClockOverride? _override;
     private PxRect _monitor;
     private PxRect _positionedMonitor;
     private string _lastText = "";
@@ -36,9 +37,11 @@ public partial class OverlayWindow : Window
     /// <summary>드래그가 끝났을 때 새 앵커, 여백(px), 그리고 창이 놓인 모니터를 알린다.</summary>
     public event Action<Anchor, int, int, PxRect>? PositionDragged;
 
-    public void Present(GameProfile profile, PxRect monitor)
+    /// <param name="clockOverride">종료 임박 구간의 덮어쓰기(굵게·배경색·카운트다운). 평소에는 null.</param>
+    public void Present(GameProfile profile, PxRect monitor, ClockOverride? clockOverride = null)
     {
-        var isStyleChanged = !Equals(profile, _profile);
+        var isStyleChanged = !Equals(profile, _profile) || !Equals(clockOverride, _override);
+        _override = clockOverride;
         var isMonitorChanged = monitor != _monitor;
         _profile = profile;
         _monitor = monitor;
@@ -66,6 +69,7 @@ public partial class OverlayWindow : Window
     {
         _timer.Stop();
         _profile = null;
+        _override = null;
         _lastText = "";
         if (IsVisible) Hide();
     }
@@ -93,7 +97,14 @@ public partial class OverlayWindow : Window
 
     private void ApplyStyle(GameProfile p)
     {
-        Opacity = p.Opacity;
+        // 종료 경고는 흐린 투명도 설정이어도 또렷해야 한다.
+        Opacity = _override is null ? p.Opacity : 1.0;
+
+        if (_override?.BackgroundColor is { } warningColor)
+        {
+            Box.Background = new SolidColorBrush(ParseColor(warningColor));
+            return;
+        }
 
         var backgroundAlpha = p.HasBackground ? Math.Clamp(p.BackgroundOpacity, 0, 1) : 0;
         // 레이어드 창은 알파 0 영역을 클릭이 통과하므로, 편집 모드에서는 거의 투명한 배경을 깔아 박스 전체를 잡을 수 있게 한다.
@@ -116,13 +127,17 @@ public partial class OverlayWindow : Window
     {
         if (_profile is null) return;
 
-        var text = TimeFormatter.Format(DateTime.Now, _profile.Format, _profile.ShowSeconds, _profile.Use24Hour);
+        var text = _override?.Text
+            ?? TimeFormatter.Format(DateTime.Now, _profile.Format, _profile.ShowSeconds, _profile.Use24Hour);
         if (!force && text == _lastText) return;
         _lastText = text;
 
-        var fill = new SolidColorBrush(ParseColor(_profile.TextColor));
-        var outline = _profile.HasOutline ? new SolidColorBrush(ParseColor(_profile.OutlineColor)) : null;
-        ClockText.Set(text, new FontFamily(_profile.FontFamily), _profile.FontSize, _profile.IsBold, fill, outline);
+        var fill = new SolidColorBrush(ParseColor(_override?.TextColor ?? _profile.TextColor));
+        // 색 순환 중에는 외곽선이 대비를 해치므로 그리지 않는다.
+        var hasOutline = _profile.HasOutline && _override?.TextColor is null;
+        var outline = hasOutline ? new SolidColorBrush(ParseColor(_profile.OutlineColor)) : null;
+        ClockText.Set(text, new FontFamily(_profile.FontFamily), _profile.FontSize * (_override?.Scale ?? 1.0),
+            _override is not null || _profile.IsBold, fill, outline);
 
         UpdateLayout();
         Reposition();

@@ -202,6 +202,11 @@ public sealed class ConfigService : IDisposable
             .Where(g => g.ExeName.Length > 0 && seen.Add(g.ExeName))
             .ToList();
 
-        return config with { Games = games };
+        return config with
+        {
+            Games = games,
+            DefaultProfile = ProfileNormalizer.Normalize(config.DefaultProfile ?? new AppConfig().DefaultProfile) with { ExeName = "" },
+            Shutdown = ShutdownNormalizer.Normalize(config.Shutdown, File.Exists),
+        };
     }
 }

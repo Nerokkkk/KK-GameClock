@@ -3,18 +3,26 @@ using System.IO;
 
 namespace GameClock.Services;
 
-/// <summary>오류를 %APPDATA%\GameClock\error.log에 남긴다. 로그 기록 실패는 앱 동작을 막지 않는다.</summary>
+/// <summary>오류를 error.log(기본 %APPDATA%\GameClock)에 남긴다. 로그 기록 실패는 앱 동작을 막지 않는다.</summary>
 public static class ErrorLog
 {
-    private static readonly string LogPath = Path.Combine(
+    /// <summary>로그 파일 경로. 테스트와 격리 실행에서는 임시 경로로 바꾼다.</summary>
+    public static string LogPath { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GameClock", "error.log");
 
-    public static void Write(Exception exception)
+    private static readonly object WriteLock = new();
+
+    public static void Write(Exception exception) => Write(exception.ToString());
+
+    public static void Write(string message)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
-            File.AppendAllText(LogPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {exception}{Environment.NewLine}");
+            lock (WriteLock)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
+                File.AppendAllText(LogPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
+            }
         }
         catch (Exception logError) when (logError is IOException or UnauthorizedAccessException)
         {

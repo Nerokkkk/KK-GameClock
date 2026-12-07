@@ -13,6 +13,10 @@ public sealed class TrayIconService : IDisposable
     private readonly Icon _iconImage;
     private readonly ToolStripMenuItem _toggleItem;
     private readonly ToolStripMenuItem _autostartItem;
+    private readonly ToolStripMenuItem _shutdownStatusItem;
+    private readonly ToolStripMenuItem _cancelItem;
+    private readonly ToolStripMenuItem _snoozeItem;
+    private readonly ToolStripSeparator _shutdownSeparator;
 
     public TrayIconService()
     {
@@ -22,7 +26,13 @@ public sealed class TrayIconService : IDisposable
         _autostartItem = new ToolStripMenuItem("부팅 시 자동 실행") { CheckOnClick = false };
         _autostartItem.Click += (_, _) => AutostartToggleRequested?.Invoke(!_autostartItem.Checked);
 
+        _shutdownStatusItem = new ToolStripMenuItem { Enabled = false, Available = false };
+        _cancelItem = new ToolStripMenuItem("이번 종료 취소  (Ctrl+Alt+C)", null, (_, _) => CancelShutdownRequested?.Invoke()) { Available = false };
+        _snoozeItem = new ToolStripMenuItem("미루기  (Ctrl+Alt+S)", null, (_, _) => SnoozeShutdownRequested?.Invoke()) { Available = false };
+        _shutdownSeparator = new ToolStripSeparator { Available = false };
+
         _menu = new ContextMenuStrip();
+        _menu.Items.AddRange(new ToolStripItem[] { _shutdownStatusItem, _cancelItem, _snoozeItem, _shutdownSeparator });
         _menu.Items.Add("설정 열기", null, (_, _) => OpenSettingsRequested?.Invoke());
         _menu.Items.Add(_toggleItem);
         _menu.Items.Add(_autostartItem);
@@ -37,6 +47,21 @@ public sealed class TrayIconService : IDisposable
     public event Action? ToggleVisibilityRequested;
     public event Action<bool>? AutostartToggleRequested;
     public event Action? ExitRequested;
+    public event Action? CancelShutdownRequested;
+    public event Action? SnoozeShutdownRequested;
+
+    /// <param name="status">예약 상태 문구. null이면 예약 항목을 숨긴다.</param>
+    public void SetShutdownStatus(string? status, bool canCancel, int snoozeMinutes)
+    {
+        var hasReservation = status is not null;
+        _shutdownStatusItem.Text = status ?? "";
+        _shutdownStatusItem.Available = hasReservation;
+        _shutdownSeparator.Available = hasReservation;
+        _cancelItem.Available = hasReservation && canCancel;
+        _snoozeItem.Available = hasReservation && canCancel;
+        _snoozeItem.Text = $"{snoozeMinutes}분 미루기  (Ctrl+Alt+S)";
+        _icon.Text = hasReservation ? $"GameClock - {status}" : "GameClock";
+    }
 
     public void SetAutostartChecked(bool isChecked) => _autostartItem.Checked = isChecked;
 
