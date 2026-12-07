@@ -1,0 +1,13 @@
+<Window x:Class="GameClock.Views.AlertWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ShowInTaskbar="False" ShowActivated="False" Topmost="True" Focusable="False"
+        ResizeMode="NoResize" SizeToContent="WidthAndHeight" Title="GameClock Alert">
+    <Border Padding="40,20" CornerRadius="12" Background="#E6111827" BorderBrush="#FFF59E0B" BorderThickness="3">
+        <StackPanel>
+            <TextBlock x:Name="TxtMessage" FontSize="40" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+            <TextBlock x:Name="TxtHint" FontSize="15" Foreground="#FFD1D5DB" HorizontalAlignment="Center" Margin="0,6,0,0" />
+        </StackPanel>
+    </Border>
+</Window>

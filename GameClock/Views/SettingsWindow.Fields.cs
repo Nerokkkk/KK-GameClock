@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -23,7 +22,7 @@ public partial class SettingsWindow
     {
         // 이름 입력 중에는 목록 선택/포커스를 건드리지 않고 라벨만 갱신한다.
         if (_isLoading) return;
-        var items = _config.Current.Games.Select(g => new GameItem(g.ExeName, string.IsNullOrWhiteSpace(g.Name) ? g.ExeName : $"{g.Name}  ({g.ExeName})")).ToList();
+        var items = BuildItems();
 
         _isLoading = true;
         try

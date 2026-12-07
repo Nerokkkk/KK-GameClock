@@ -14,6 +14,10 @@ public partial class App : Application
     private const string SingleInstanceName = @"Local\KKGameClock.SingleInstance";
     private const string ShowSettingsEventName = @"Local\KKGameClock.ShowSettings";
 
+    private readonly AppPaths _paths = AppPaths.Resolve(
+        Environment.GetEnvironmentVariable(AppPaths.DataDirectoryVariable),
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+
     private Mutex? _singleInstance;
     private EventWaitHandle? _showSettingsEvent;
     private RegisteredWaitHandle? _showSettingsWait;
@@ -25,13 +29,18 @@ public partial class App : Application
     private TrayIconService? _tray;
     private HotkeyService? _hotkey;
     private SettingsWindow? _settings;
+    private ShutdownCoordinator? _shutdown;
+
+    // 격리 실행은 실사용 중인 인스턴스와 서로 간섭하지 않는다.
+    private string InstanceSuffix => _paths.IsSandbox ? ".Sandbox" : "";
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         DispatcherUnhandledException += OnUnhandledException;
+        ErrorLog.LogPath = _paths.LogPath;
 
-        _singleInstance = new Mutex(true, SingleInstanceName, out var isFirstInstance);
+        _singleInstance = new Mutex(true, SingleInstanceName + InstanceSuffix, out var isFirstInstance);
         if (!isFirstInstance)
         {
             SignalRunningInstance();
@@ -43,7 +52,7 @@ public partial class App : Application
         // 윈도우 로그오프/종료 시 디바운스 대기 중인 변경이 유실되지 않게 즉시 저장한다.
         SessionEnding += (_, _) => _config?.SaveNow();
 
-        _showSettingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSettingsEventName);
+        _showSettingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSettingsEventName + InstanceSuffix);
         _showSettingsWait = ThreadPool.RegisterWaitForSingleObject(
             _showSettingsEvent, (_, _) => Dispatcher.BeginInvoke(OpenSettings), null, Timeout.Infinite, false);
 
@@ -52,7 +61,7 @@ public partial class App : Application
 
     private void StartServices()
     {
-        _config = new ConfigService(ConfigService.DefaultPath);
+        _config = new ConfigService(_paths.ConfigPath);
         _config.WarningRaised += message => Dispatcher.BeginInvoke(() => _tray?.ShowBalloon(message));
         _config.Load();
 
@@ -67,10 +76,11 @@ public partial class App : Application
         _controller.VisibilityChanged += () => _tray.SetHiddenState(_controller.IsUserHidden);
 
         // 설정 파일이 기준이다. 켜져 있으면 exe를 옮긴 경우에도 최신 경로로 다시 등록하고, 꺼져 있으면 레지스트리 항목을 제거한다.
-        if (_config.Current.Autostart || AutostartService.IsEnabled()) AutostartService.SetEnabled(_config.Current.Autostart);
+        if (!_paths.IsSandbox && (_config.Current.Autostart || AutostartService.IsEnabled()))
+            AutostartService.SetEnabled(_config.Current.Autostart);
         _tray.SetAutostartChecked(_config.Current.Autostart);
 
-        _hotkey = new HotkeyService();
+        _hotkey = new HotkeyService(0x6B6B, 'T');
         _hotkey.Pressed += () => _controller.ToggleUserHidden();
         if (!_hotkey.SetEnabled(_config.Current.IsHotkeyEnabled))
         {
@@ -81,12 +91,15 @@ public partial class App : Application
         _watcher.Polled += _controller.OnForeground;
         _watcher.Start();
 
+        _shutdown = new ShutdownCoordinator(_config, _controller, _tray, _paths);
+        _shutdown.Start();
+
         if (_config.IsFirstRun) _tray.ShowBalloon("트레이 아이콘을 더블클릭하면 설정창이 열립니다.");
     }
 
     private bool SetAutostart(bool isEnabled)
     {
-        if (_config is null || !AutostartService.SetEnabled(isEnabled)) return false;
+        if (_config is null || _paths.IsSandbox || !AutostartService.SetEnabled(isEnabled)) return false;
 
         _config.Update(c => c with { Autostart = isEnabled });
         _tray?.SetAutostartChecked(isEnabled);
@@ -103,7 +116,7 @@ public partial class App : Application
 
     private void OpenSettings()
     {
-        if (_config is null || _controller is null) return;
+        if (_config is null || _controller is null || _shutdown is null) return;
 
         if (_settings is not null)
         {
@@ -111,7 +124,7 @@ public partial class App : Application
             return;
         }
 
-        _settings = new SettingsWindow(_config, _controller, SetAutostart, SetHotkey);
+        _settings = new SettingsWindow(_config, _controller, _shutdown, SetAutostart, SetHotkey);
         _settings.Closed += (_, _) => _settings = null;
         _settings.Show();
         _settings.Activate();
@@ -120,6 +133,7 @@ public partial class App : Application
     private void ExitApplication()
     {
         _watcher?.Stop();
+        _shutdown?.Dispose();
         _showSettingsWait?.Unregister(null);
         _settings?.Close();
         _hotkey?.Dispose();
@@ -132,11 +146,11 @@ public partial class App : Application
         Shutdown();
     }
 
-    private static void SignalRunningInstance()
+    private void SignalRunningInstance()
     {
         try
         {
-            using var handle = EventWaitHandle.OpenExisting(ShowSettingsEventName);
+            using var handle = EventWaitHandle.OpenExisting(ShowSettingsEventName + InstanceSuffix);
             handle.Set();
         }
         catch (WaitHandleCannotBeOpenedException)
