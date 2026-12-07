@@ -20,159 +20,166 @@
     </Window.Resources>
 
     <Grid Margin="12">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="230" />
-            <ColumnDefinition Width="12" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- 게임 목록 -->
-        <DockPanel Grid.Row="0" Grid.Column="0">
-            <TextBlock DockPanel.Dock="Top" Text="등록된 게임" FontWeight="SemiBold" Margin="0,0,0,6" />
-            <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                <Button x:Name="BtnAdd" Content="+ 게임 추가" Padding="0,6" Click="OnAddGameClick" />
-                <Button x:Name="BtnRemove" Content="선택한 게임 삭제" Padding="0,6" Margin="0,6,0,0" Click="OnRemoveGameClick" />
-            </StackPanel>
-            <ListBox x:Name="GameList" DisplayMemberPath="Label" SelectedValuePath="Exe"
-                     SelectionChanged="OnGameSelectionChanged" />
-        </DockPanel>
+        <TabControl x:Name="Tabs">
+            <TabItem Header="게임">
+                <Grid Margin="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="230" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
 
-        <!-- 선택한 게임 설정 -->
-        <ScrollViewer Grid.Row="0" Grid.Column="2" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="EditorPanel" Margin="0,0,6,0">
-                <GroupBox Header="게임">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="90" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <TextBlock Style="{StaticResource Label}" Text="표시 이름" />
-                        <TextBox x:Name="TxtName" Grid.Column="1" TextChanged="OnNameChanged" />
-                        <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="실행 파일" Margin="0,6,12,0" />
-                        <TextBlock x:Name="TxtExe" Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" Foreground="Gray" />
-                        <TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="설정 복사" Margin="0,6,12,0" />
-                        <DockPanel Grid.Row="2" Grid.Column="1" Margin="0,6,0,0">
-                            <Button DockPanel.Dock="Right" Content="복사" Padding="12,2" Margin="6,0,0,0" Click="OnCopyFromClick" />
-                            <ComboBox x:Name="CmbCopyFrom" DisplayMemberPath="Label" SelectedValuePath="Exe" />
-                        </DockPanel>
-                    </Grid>
-                </GroupBox>
+                <!-- 게임 목록 -->
+                <DockPanel Grid.Column="0">
+                    <TextBlock DockPanel.Dock="Top" Text="등록된 게임" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <Button x:Name="BtnAdd" Content="+ 게임 추가" Padding="0,6" Click="OnAddGameClick" />
+                        <Button x:Name="BtnRemove" Content="선택한 게임 삭제" Padding="0,6" Margin="0,6,0,0" Click="OnRemoveGameClick" />
+                    </StackPanel>
+                    <ListBox x:Name="GameList" DisplayMemberPath="Label" SelectedValuePath="Exe"
+                             SelectionChanged="OnGameSelectionChanged" />
+                </DockPanel>
 
-                <GroupBox Header="글꼴">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="90" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="50" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <TextBlock Style="{StaticResource Label}" Text="글꼴" />
-                        <ComboBox x:Name="CmbFont" Grid.Column="1" Grid.ColumnSpan="2" SelectionChanged="OnFontChanged" />
-                        <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="크기" Margin="0,8,12,0" />
-                        <Slider x:Name="SldSize" Grid.Row="1" Grid.Column="1" Minimum="8" Maximum="200"
-                                IsSnapToTickEnabled="True" TickFrequency="1" Margin="0,8,0,0" ValueChanged="OnSizeChanged" />
-                        <TextBlock x:Name="TxtSize" Grid.Row="1" Grid.Column="2" Margin="8,8,0,0" />
-                        <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">
-                            <CheckBox x:Name="ChkBold" Content="굵게" VerticalAlignment="Center" Click="OnBoldClick" />
-                            <TextBlock Style="{StaticResource Label}" Text="글자색" Margin="24,0,8,0" />
-                            <Button x:Name="BtnTextColor" Style="{StaticResource Swatch}" Click="OnTextColorClick">
-                                <Border x:Name="SwTextColor" />
-                            </Button>
-                        </StackPanel>
-                    </Grid>
-                </GroupBox>
+                <!-- 선택한 게임 설정 -->
+                <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="EditorPanel" Margin="0,0,6,0">
+                        <GroupBox Header="게임">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="90" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Style="{StaticResource Label}" Text="표시 이름" />
+                                <TextBox x:Name="TxtName" Grid.Column="1" TextChanged="OnNameChanged" />
+                                <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="실행 파일" Margin="0,6,12,0" />
+                                <TextBlock x:Name="TxtExe" Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" Foreground="Gray" />
+                                <TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="설정 복사" Margin="0,6,12,0" />
+                                <DockPanel Grid.Row="2" Grid.Column="1" Margin="0,6,0,0">
+                                    <Button DockPanel.Dock="Right" Content="복사" Padding="12,2" Margin="6,0,0,0" Click="OnCopyFromClick" />
+                                    <ComboBox x:Name="CmbCopyFrom" DisplayMemberPath="Label" SelectedValuePath="Exe" />
+                                </DockPanel>
+                            </Grid>
+                        </GroupBox>
 
-                <GroupBox Header="가독성">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="90" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="50" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+                        <GroupBox Header="글꼴">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="90" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="50" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Style="{StaticResource Label}" Text="글꼴" />
+                                <ComboBox x:Name="CmbFont" Grid.Column="1" Grid.ColumnSpan="2" SelectionChanged="OnFontChanged" />
+                                <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="크기" Margin="0,8,12,0" />
+                                <Slider x:Name="SldSize" Grid.Row="1" Grid.Column="1" Minimum="8" Maximum="200"
+                                        IsSnapToTickEnabled="True" TickFrequency="1" Margin="0,8,0,0" ValueChanged="OnSizeChanged" />
+                                <TextBlock x:Name="TxtSize" Grid.Row="1" Grid.Column="2" Margin="8,8,0,0" />
+                                <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,8,0,0">
+                                    <CheckBox x:Name="ChkBold" Content="굵게" VerticalAlignment="Center" Click="OnBoldClick" />
+                                    <TextBlock Style="{StaticResource Label}" Text="글자색" Margin="24,0,8,0" />
+                                    <Button x:Name="BtnTextColor" Style="{StaticResource Swatch}" Click="OnTextColorClick">
+                                        <Border x:Name="SwTextColor" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </GroupBox>
 
-                        <CheckBox x:Name="ChkBackground" Grid.ColumnSpan="2" Content="뒷배경" VerticalAlignment="Center" Click="OnBackgroundClick" />
-                        <Button x:Name="BtnBackgroundColor" Grid.Column="2" Style="{StaticResource Swatch}" Margin="0,0,12,0" Click="OnBackgroundColorClick">
-                            <Border x:Name="SwBackgroundColor" />
-                        </Button>
-                        <Slider x:Name="SldBackgroundOpacity" Grid.Column="3" Minimum="0" Maximum="100"
-                                IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="OnBackgroundOpacityChanged" />
-                        <TextBlock x:Name="TxtBackgroundOpacity" Grid.Column="4" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        <GroupBox Header="가독성">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="90" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="50" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
 
-                        <CheckBox x:Name="ChkOutline" Grid.Row="1" Grid.ColumnSpan="2" Content="글자 외곽선" Margin="0,8,0,0" VerticalAlignment="Center" Click="OnOutlineClick" />
-                        <Button x:Name="BtnOutlineColor" Grid.Row="1" Grid.Column="2" Style="{StaticResource Swatch}" Margin="0,8,12,0" Click="OnOutlineColorClick">
-                            <Border x:Name="SwOutlineColor" />
-                        </Button>
+                                <CheckBox x:Name="ChkBackground" Grid.ColumnSpan="2" Content="뒷배경" VerticalAlignment="Center" Click="OnBackgroundClick" />
+                                <Button x:Name="BtnBackgroundColor" Grid.Column="2" Style="{StaticResource Swatch}" Margin="0,0,12,0" Click="OnBackgroundColorClick">
+                                    <Border x:Name="SwBackgroundColor" />
+                                </Button>
+                                <Slider x:Name="SldBackgroundOpacity" Grid.Column="3" Minimum="0" Maximum="100"
+                                        IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="OnBackgroundOpacityChanged" />
+                                <TextBlock x:Name="TxtBackgroundOpacity" Grid.Column="4" Margin="8,0,0,0" VerticalAlignment="Center" />
 
-                        <TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="전체 투명도" Margin="0,8,12,0" />
-                        <Slider x:Name="SldOpacity" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Minimum="10" Maximum="100"
-                                IsSnapToTickEnabled="True" TickFrequency="1" Margin="0,8,0,0" ValueChanged="OnOpacityChanged" />
-                        <TextBlock x:Name="TxtOpacity" Grid.Row="2" Grid.Column="4" Margin="8,8,0,0" />
-                    </Grid>
-                </GroupBox>
+                                <CheckBox x:Name="ChkOutline" Grid.Row="1" Grid.ColumnSpan="2" Content="글자 외곽선" Margin="0,8,0,0" VerticalAlignment="Center" Click="OnOutlineClick" />
+                                <Button x:Name="BtnOutlineColor" Grid.Row="1" Grid.Column="2" Style="{StaticResource Swatch}" Margin="0,8,12,0" Click="OnOutlineColorClick">
+                                    <Border x:Name="SwOutlineColor" />
+                                </Button>
 
-                <GroupBox Header="위치 (미리보기 시계를 마우스로 끌어도 됩니다)">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="90" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="80" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="80" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource Label}" Text="기준 위치" />
-                        <ComboBox x:Name="CmbAnchor" Grid.Column="1" SelectionChanged="OnAnchorChanged" />
-                        <TextBlock Grid.Column="2" Style="{StaticResource Label}" Text="여백 X" Margin="16,0,6,0" />
-                        <TextBox x:Name="TxtOffsetX" Grid.Column="3" TextChanged="OnOffsetChanged" LostFocus="OnTextInputLostFocus" />
-                        <TextBlock Grid.Column="4" Style="{StaticResource Label}" Text="Y" Margin="12,0,6,0" />
-                        <TextBox x:Name="TxtOffsetY" Grid.Column="5" TextChanged="OnOffsetChanged" LostFocus="OnTextInputLostFocus" />
-                    </Grid>
-                </GroupBox>
+                                <TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="전체 투명도" Margin="0,8,12,0" />
+                                <Slider x:Name="SldOpacity" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Minimum="10" Maximum="100"
+                                        IsSnapToTickEnabled="True" TickFrequency="1" Margin="0,8,0,0" ValueChanged="OnOpacityChanged" />
+                                <TextBlock x:Name="TxtOpacity" Grid.Row="2" Grid.Column="4" Margin="8,8,0,0" />
+                            </Grid>
+                        </GroupBox>
 
-                <GroupBox Header="시간 표시">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="90" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal">
-                            <CheckBox x:Name="ChkSeconds" Content="초 표시" Click="OnSecondsClick" />
-                            <CheckBox x:Name="ChkUse24Hour" Content="24시간제" Margin="20,0,0,0" Click="OnUse24HourClick" />
-                        </StackPanel>
-                        <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="표시 형식" Margin="0,8,12,0" />
-                        <TextBox x:Name="TxtFormat" Grid.Row="1" Grid.Column="1" Margin="0,8,0,0" TextChanged="OnFormatChanged" LostFocus="OnTextInputLostFocus"
-                                 ToolTip="예: yyyy.MM.dd(ddd) HH:mm  (ddd=요일, HH=시, mm=분)" />
-                    </Grid>
-                </GroupBox>
-            </StackPanel>
-        </ScrollViewer>
+                        <GroupBox Header="위치 (미리보기 시계를 마우스로 끌어도 됩니다)">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="90" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="80" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="80" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource Label}" Text="기준 위치" />
+                                <ComboBox x:Name="CmbAnchor" Grid.Column="1" SelectionChanged="OnAnchorChanged" />
+                                <TextBlock Grid.Column="2" Style="{StaticResource Label}" Text="여백 X" Margin="16,0,6,0" />
+                                <TextBox x:Name="TxtOffsetX" Grid.Column="3" TextChanged="OnOffsetChanged" LostFocus="OnTextInputLostFocus" />
+                                <TextBlock Grid.Column="4" Style="{StaticResource Label}" Text="Y" Margin="12,0,6,0" />
+                                <TextBox x:Name="TxtOffsetY" Grid.Column="5" TextChanged="OnOffsetChanged" LostFocus="OnTextInputLostFocus" />
+                            </Grid>
+                        </GroupBox>
+
+                        <GroupBox Header="시간 표시">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="90" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal">
+                                    <CheckBox x:Name="ChkSeconds" Content="초 표시" Click="OnSecondsClick" />
+                                    <CheckBox x:Name="ChkUse24Hour" Content="24시간제" Margin="20,0,0,0" Click="OnUse24HourClick" />
+                                </StackPanel>
+                                <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="표시 형식" Margin="0,8,12,0" />
+                                <TextBox x:Name="TxtFormat" Grid.Row="1" Grid.Column="1" Margin="0,8,0,0" TextChanged="OnFormatChanged" LostFocus="OnTextInputLostFocus"
+                                         ToolTip="예: yyyy.MM.dd(ddd) HH:mm  (ddd=요일, HH=시, mm=분)" />
+                            </Grid>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+                </Grid>
+            </TabItem>
+        </TabControl>
 
         <!-- 전역 설정 -->
-        <Border Grid.Row="1" Grid.ColumnSpan="3" BorderBrush="#DDD" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,10,0,0">
+        <Border Grid.Row="1" BorderBrush="#DDD" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,10,0,0">
             <DockPanel LastChildFill="False">
                 <CheckBox x:Name="ChkAutostart" DockPanel.Dock="Left" Content="윈도우 부팅 시 자동 실행" VerticalAlignment="Center" Click="OnAutostartClick" />
                 <CheckBox x:Name="ChkHotkey" DockPanel.Dock="Left" Content="단축키 Ctrl+Alt+T로 시계 숨기기/보이기" Margin="20,0,0,0" VerticalAlignment="Center" Click="OnHotkeyClick" />
