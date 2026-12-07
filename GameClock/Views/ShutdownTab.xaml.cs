@@ -120,10 +120,15 @@ public partial class ShutdownTab : UserControl
     {
         if (_config is null) return;
 
-        // 해석할 수 없는 타이머 입력은 0분으로 보고 ShutdownForm이 거부하게 한다.
-        var minutes = (long)ReadInt(TxtTimerHours, 0) * 60 + ReadInt(TxtTimerMinutes, 0);
-        var result = ShutdownForm.Build(
-            ReadDraft(_config.Current.Shutdown), (int)Math.Clamp(minutes, 0, int.MaxValue), DateTime.Now);
+        var draft = ReadDraft(_config.Current.Shutdown);
+        var minutes = ShutdownForm.ParseTimerMinutes(TxtTimerHours.Text, TxtTimerMinutes.Text);
+        if (draft.IsEnabled && draft.Mode == ShutdownMode.Timer && minutes is null)
+        {
+            TxtMessage.Text = "타이머의 시간과 분은 0 이상의 정수로 입력해 주세요.";
+            return;
+        }
+
+        var result = ShutdownForm.Build(draft, minutes ?? 0, DateTime.Now);
         if (result.Settings is not { } settings)
         {
             TxtMessage.Text = result.Error;

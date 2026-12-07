@@ -27,6 +27,15 @@ public static class ShutdownDisplay
         return new ClockOverride(background, textColor, text, settings.CountdownScale);
     }
 
+    /// <summary>알림창 아래 안내 문구. PC가 실제로 꺼지지 않는 실행은 드라이런으로 표시한다.</summary>
+    public static string AlertHint(ShutdownSettings settings, bool isSimulation, bool isSandbox)
+    {
+        var keys = isSimulation || settings.IsCancelAllowed
+            ? $"Ctrl+Alt+S {settings.SnoozeMinutes}분 미루기 · Ctrl+Alt+C 취소"
+            : "";
+        return isSimulation || isSandbox || settings.IsDryRun ? $"(드라이런) {keys}".TrimEnd() : keys;
+    }
+
     public static int AlertDurationSeconds(AlertKind kind, int alertSeconds)
         => kind == AlertKind.Sec10 ? Math.Min(alertSeconds, 3) : alertSeconds;
 

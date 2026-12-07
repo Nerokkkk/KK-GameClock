@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 
 using GameClock.Models;
 
@@ -10,6 +11,17 @@ public sealed record ShutdownFormResult(ShutdownSettings? Settings, string? Erro
 public static class ShutdownForm
 {
     public const int MaxTimerMinutes = 24 * 60;
+
+    /// <summary>시간·분 칸을 합친 분. 어느 칸이든 0 이상의 정수가 아니면 null (일부만 읽어 일찍 끄지 않도록).</summary>
+    public static int? ParseTimerMinutes(string hoursText, string minutesText)
+    {
+        if (!TryParseCount(hoursText, out var hours) || !TryParseCount(minutesText, out var minutes)) return null;
+
+        return (int)Math.Min((long)hours * 60 + minutes, int.MaxValue);
+    }
+
+    private static bool TryParseCount(string text, out int value)
+        => int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out value);
 
     public static ShutdownFormResult Build(ShutdownSettings draft, int timerMinutes, DateTime now)
     {

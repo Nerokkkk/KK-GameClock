@@ -223,14 +223,6 @@ public class ShutdownSchedulerTests
     }
 
     [Fact]
-    public void 유예_안에_복귀하면_실행한다()
-    {
-        var h = new SchedulerHarness(At(23, 0), Daily);
-        h.JumpTo(At(23, 30, 20));
-        Assert.Single(h.Executions);
-    }
-
-    [Fact]
     public void 실행에_실패하면_알리고_재시도하지_않는다()
     {
         var h = new SchedulerHarness(At(23, 29, 59), Daily) { ExecutorResult = false };

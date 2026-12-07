@@ -62,7 +62,7 @@ public sealed class AlertSoundPlayer
 }
 
 /// <summary>시스템 소리와 WAV/MP3(MediaPlayer) 재생. UI 스레드에서 사용한다.</summary>
-internal sealed class WindowsAudioOutput : IAudioOutput
+public sealed class WindowsAudioOutput : IAudioOutput
 {
     private MediaPlayer? _player; // 재생 중 GC되지 않게 붙잡아 둔다.
 
@@ -81,10 +81,19 @@ internal sealed class WindowsAudioOutput : IAudioOutput
 
     public void PlayFile(string path, double volume, Action<string> onFailed)
     {
-        _player?.Close();
-        _player = new MediaPlayer { Volume = volume };
-        _player.MediaFailed += (_, e) => onFailed(e.ErrorException.Message);
-        _player.Open(new Uri(Path.GetFullPath(path)));
-        _player.Play();
+        try
+        {
+            var source = new Uri(Path.GetFullPath(path));
+            _player?.Close();
+            _player = new MediaPlayer { Volume = volume };
+            _player.MediaFailed += (_, e) => onFailed(e.ErrorException?.Message ?? "알 수 없는 오류");
+            _player.Open(source);
+            _player.Play();
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or UriFormatException
+            or IOException or InvalidOperationException or System.Security.SecurityException)
+        {
+            onFailed(ex.Message);
+        }
     }
 }

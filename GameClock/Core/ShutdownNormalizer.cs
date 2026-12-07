@@ -22,8 +22,8 @@ public static class ShutdownNormalizer
 
         return source with
         {
-            // 시각을 알 수 없으면 기본 시각으로 몰래 예약하지 않고 끈다.
-            IsEnabled = source.IsEnabled && hasTime,
+            // 시각을 알 수 없으면 기본 시각으로 몰래 예약하지 않고 끈다. timer는 시각을 쓰지 않는다.
+            IsEnabled = source.IsEnabled && (hasTime || source.Mode == ShutdownMode.Timer),
             Time = hasTime ? time.ToString(@"hh\:mm") : ShutdownSettings.DefaultTime,
             Mode = Enum.IsDefined(source.Mode) ? source.Mode : ShutdownMode.Daily,
             Action = Enum.IsDefined(source.Action) ? source.Action : ShutdownAction.Shutdown,

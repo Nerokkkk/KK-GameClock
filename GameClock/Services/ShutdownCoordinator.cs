@@ -15,6 +15,7 @@ public sealed class ShutdownCoordinator : IDisposable
     private readonly ConfigService _config;
     private readonly ClockController _controller;
     private readonly TrayIconService _tray;
+    private readonly bool _isSandbox;
     private readonly ShutdownScheduler _scheduler;
     private readonly AlertSoundPlayer _sound = AlertSoundPlayer.CreateReal();
     private readonly HotkeyService _snoozeKey = new(0x6B6C, 'S');
@@ -28,6 +29,7 @@ public sealed class ShutdownCoordinator : IDisposable
         _config = config;
         _controller = controller;
         _tray = tray;
+        _isSandbox = paths.IsSandbox;
 
         var system = SystemShutdownExecutor.CreateReal();
         var dryRun = new DryRunExecutor(OnDryRun);
@@ -68,10 +70,12 @@ public sealed class ShutdownCoordinator : IDisposable
 
     public void Snooze()
     {
+        var wasSimulation = State.IsSimulation;
         var isDone = _scheduler.Snooze();
         if (isDone) CloseAlert();
         Publish();
         if (isDone) _tray.ShowBalloon($"종료를 미뤘습니다. {State.Target:HH:mm}에 종료합니다.");
+        else if (wasSimulation) _tray.ShowBalloon("실제 종료 예약이 가까워 시뮬레이션은 더 미룰 수 없습니다.");
         else if (State.Target is not null) _tray.ShowBalloon("미루기가 허용되지 않은 예약입니다.");
     }
 
@@ -125,10 +129,7 @@ public sealed class ShutdownCoordinator : IDisposable
     private void OnAlert(ShutdownAlert alert)
     {
         var settings = _config.Current.Shutdown;
-        var isSimulation = _scheduler.State.IsSimulation;
-        var canCancel = isSimulation || settings.IsCancelAllowed;
-        var hint = canCancel ? $"Ctrl+Alt+S {settings.SnoozeMinutes}분 미루기 · Ctrl+Alt+C 취소" : "";
-        if (isSimulation || settings.IsDryRun) hint = $"(드라이런) {hint}".TrimEnd();
+        var hint = ShutdownDisplay.AlertHint(settings, _scheduler.State.IsSimulation, _isSandbox);
 
         CloseAlert();
         _alert = new AlertWindow(
