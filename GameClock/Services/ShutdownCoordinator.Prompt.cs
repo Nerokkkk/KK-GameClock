@@ -20,6 +20,12 @@ public sealed partial class ShutdownCoordinator
         }
 
         var kind = _hub.CancelPrompt;
+        if (kind == CancelPromptKind.Countdown && _hub.Session is not null)
+        {
+            AskTaskStop();
+            return;
+        }
+
         if (Core.CancelPrompt.Spec(kind) is not { } spec)
         {
             var isLocked = !_hub.IsShutdownCancellable
@@ -40,6 +46,12 @@ public sealed partial class ShutdownCoordinator
     // 답하기 전에 그 회차가 이미 끝났다면 다음 예약은 건드리지 않는다.
     private void Answer(CancelAction action, HubTargets asked)
     {
+        if (action == CancelAction.Countdown && _hub.Session is not null)
+        {
+            if (_hub.Countdown.Identity == asked.Countdown) AskTaskStop();
+            return;
+        }
+
         if (!_hub.Apply(action, asked)) return;
 
         if (action == CancelAction.Shutdown) CloseAlert();

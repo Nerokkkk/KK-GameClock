@@ -183,6 +183,9 @@
             <TabItem x:Name="CountdownTabItem" Header="카운트다운">
                 <views:ScheduleTab x:Name="CountdownPage" />
             </TabItem>
+            <TabItem Header="TickTick">
+                <views:TickTickTab x:Name="TickTickPage" x:FieldModifier="public" />
+            </TabItem>
             <TabItem Header="단축키">
                 <views:HotkeyTab x:Name="HotkeyPage" />
             </TabItem>

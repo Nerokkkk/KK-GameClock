@@ -1,4 +1,5 @@
 using System;
+using System.Net.Http;
 using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
@@ -32,6 +33,8 @@ public partial class App : Application
     private HotkeyManager? _hotkeys;
     private SettingsWindow? _settings;
     private ShutdownCoordinator? _shutdown;
+    private TickTickTokenStore? _tokenStore;
+    private ITickTickClient? _tickTick;
 
     // 격리 실행은 실사용 중인 인스턴스와 서로 간섭하지 않는다.
     private string InstanceSuffix => _paths.IsSandbox ? ".Sandbox" : "";
@@ -88,7 +91,10 @@ public partial class App : Application
         _watcher.Polled += _controller.OnForeground;
         _watcher.Start();
 
-        _shutdown = new ShutdownCoordinator(_config, _controller, _tray, _paths, hotkeys);
+        _tokenStore = new TickTickTokenStore(_paths.TickTickTokenPath);
+        _tickTick = new TickTickClient(new HttpClient { Timeout = TimeSpan.FromSeconds(10) }, _tokenStore.Load);
+
+        _shutdown = new ShutdownCoordinator(_config, _controller, _tray, _paths, hotkeys, _tickTick);
         _shutdown.Start();
 
         if (_config.IsFirstRun) _tray.ShowBalloon("트레이 아이콘을 더블클릭하면 설정창이 열립니다.");
@@ -106,6 +112,8 @@ public partial class App : Application
 
         if (!_hotkeys.SetWanted(HotkeyAction.ToggleClock, config.Current.IsHotkeyEnabled))
             tray.ShowBalloon($"단축키 {config.Current.Hotkeys.ToggleClock}를 등록하지 못했습니다. 다른 프로그램이 사용 중일 수 있습니다.");
+        if (!_hotkeys.SetWanted(HotkeyAction.TaskCountdown, true))
+            tray.ShowBalloon($"단축키 {config.Current.Hotkeys.TaskCountdown}를 등록하지 못했습니다. 설정의 단축키 탭에서 바꿔 주세요.");
 
         return _hotkeys;
     }
@@ -135,6 +143,7 @@ public partial class App : Application
     private void OpenSettings()
     {
         if (_config is null || _controller is null || _shutdown is null || _hotkeys is null) return;
+        if (_tokenStore is null || _tickTick is null) return;
 
         if (_settings is not null)
         {
@@ -143,6 +152,7 @@ public partial class App : Application
         }
 
         _settings = new SettingsWindow(_config, _controller, _shutdown, _hotkeys, SetAutostart, SetHotkey);
+        _settings.TickTickPage.Initialize(_tokenStore, _tickTick);
         _settings.Closed += (_, _) => _settings = null;
         _settings.Show();
         _settings.Activate();
