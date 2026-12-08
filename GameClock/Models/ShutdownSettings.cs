@@ -37,7 +37,7 @@ public sealed record OverlayPosition
 }
 
 /// <summary>config.json의 "shutdown" 항목.</summary>
-public sealed record ShutdownSettings
+public record ShutdownSettings
 {
     public const string DefaultTime = "23:30";
 

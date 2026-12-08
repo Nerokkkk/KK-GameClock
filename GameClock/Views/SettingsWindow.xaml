@@ -178,7 +178,10 @@
                 </Grid>
             </TabItem>
             <TabItem x:Name="ShutdownTabItem" Header="종료 예약">
-                <views:ShutdownTab x:Name="ShutdownPage" />
+                <views:ScheduleTab x:Name="ShutdownPage" />
+            </TabItem>
+            <TabItem x:Name="CountdownTabItem" Header="카운트다운">
+                <views:ScheduleTab x:Name="CountdownPage" />
             </TabItem>
             <TabItem Header="단축키">
                 <views:HotkeyTab x:Name="HotkeyPage" />

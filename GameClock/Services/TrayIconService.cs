@@ -18,6 +18,9 @@ public sealed class TrayIconService : IDisposable
     private readonly ToolStripMenuItem _shutdownStatusItem;
     private readonly ToolStripMenuItem _cancelItem;
     private readonly ToolStripMenuItem _snoozeItem;
+    private readonly ToolStripMenuItem _countdownStatusItem;
+    private readonly ToolStripMenuItem _stopCountdownItem;
+    private readonly ToolStripMenuItem _snoozeCountdownItem;
     private readonly ToolStripSeparator _shutdownSeparator;
 
     public TrayIconService()
@@ -31,10 +34,18 @@ public sealed class TrayIconService : IDisposable
         _shutdownStatusItem = new ToolStripMenuItem { Enabled = false, Available = false };
         _cancelItem = new ToolStripMenuItem("이번 종료 취소", null, (_, _) => CancelShutdownRequested?.Invoke()) { Available = false };
         _snoozeItem = new ToolStripMenuItem("미루기", null, (_, _) => SnoozeShutdownRequested?.Invoke()) { Available = false };
+        _countdownStatusItem = new ToolStripMenuItem { Enabled = false, Available = false };
+        _stopCountdownItem = new ToolStripMenuItem("카운트다운 정지", null, (_, _) => StopCountdownRequested?.Invoke()) { Available = false };
+        _snoozeCountdownItem = new ToolStripMenuItem("카운트다운 미루기", null, (_, _) => SnoozeCountdownRequested?.Invoke()) { Available = false };
         _shutdownSeparator = new ToolStripSeparator { Available = false };
 
         _menu = new ContextMenuStrip();
-        _menu.Items.AddRange(new ToolStripItem[] { _shutdownStatusItem, _cancelItem, _snoozeItem, _shutdownSeparator });
+        _menu.Items.AddRange(new ToolStripItem[]
+        {
+            _shutdownStatusItem, _cancelItem, _snoozeItem,
+            _countdownStatusItem, _stopCountdownItem, _snoozeCountdownItem,
+            _shutdownSeparator,
+        });
         _menu.Items.Add("설정 열기", null, (_, _) => OpenSettingsRequested?.Invoke());
         _menu.Items.Add(_toggleItem);
         _menu.Items.Add(_autostartItem);
@@ -51,6 +62,8 @@ public sealed class TrayIconService : IDisposable
     public event Action? ExitRequested;
     public event Action? CancelShutdownRequested;
     public event Action? SnoozeShutdownRequested;
+    public event Action? StopCountdownRequested;
+    public event Action? SnoozeCountdownRequested;
 
     /// <param name="status">예약 상태 문구. null이면 예약 항목을 숨긴다.</param>
     public void SetShutdownStatus(string? status, bool canCancel, int snoozeMinutes, HotkeySettings hotkeys)
@@ -58,12 +71,33 @@ public sealed class TrayIconService : IDisposable
         var hasReservation = status is not null;
         _shutdownStatusItem.Text = status ?? "";
         _shutdownStatusItem.Available = hasReservation;
-        _shutdownSeparator.Available = hasReservation;
         _cancelItem.Available = hasReservation && canCancel;
         _snoozeItem.Available = hasReservation && canCancel;
         _snoozeItem.Text = $"{snoozeMinutes}분 미루기  ({hotkeys.Snooze})";
         _cancelItem.Text = $"이번 종료 취소  ({hotkeys.Cancel})";
-        _icon.Text = hasReservation ? $"GameClock - {status}" : "GameClock";
+        UpdateHeader();
+    }
+
+    /// <param name="status">카운트다운 상태 문구. null이면 카운트다운 항목을 숨긴다.</param>
+    public void SetCountdownStatus(string? status, bool canSnooze, int snoozeMinutes, HotkeySettings hotkeys)
+    {
+        var hasCountdown = status is not null;
+        _countdownStatusItem.Text = status ?? "";
+        _countdownStatusItem.Available = hasCountdown;
+        _stopCountdownItem.Available = hasCountdown;
+        _stopCountdownItem.Text = $"카운트다운 정지  ({hotkeys.Cancel})";
+        _snoozeCountdownItem.Available = hasCountdown && canSnooze;
+        _snoozeCountdownItem.Text = $"카운트다운 {snoozeMinutes}분 미루기  ({hotkeys.Snooze})";
+        UpdateHeader();
+    }
+
+    // 아이콘 설명은 종료 예약을 우선해 하나만 보여준다.
+    private void UpdateHeader()
+    {
+        var status = _shutdownStatusItem.Available ? _shutdownStatusItem.Text
+            : _countdownStatusItem.Available ? _countdownStatusItem.Text : null;
+        _shutdownSeparator.Available = status is not null;
+        _icon.Text = status is null ? "GameClock" : $"GameClock - {status}";
     }
 
     public void SetAutostartChecked(bool isChecked) => _autostartItem.Checked = isChecked;

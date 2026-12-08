@@ -1,4 +1,4 @@
-<UserControl x:Class="GameClock.Views.ShutdownTab"
+<UserControl x:Class="GameClock.Views.ScheduleTab"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources>
@@ -21,16 +21,16 @@
             <TextBlock x:Name="TxtStatus" FontWeight="SemiBold" />
             <TextBlock x:Name="TxtMessage" Foreground="#B45309" TextWrapping="Wrap" Margin="0,2,0,0" />
             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                <Button Content="예약 저장" Padding="20,5" FontWeight="SemiBold" Click="OnSaveClick" />
-                <Button Content="지금 테스트(시뮬레이션)" Padding="12,5" Margin="12,0,0,0" Click="OnSimulateClick" />
-                <Button Content="이번 종료 취소" Padding="12,5" Margin="12,0,0,0" Click="OnCancelClick" />
+                <Button x:Name="BtnSave" Content="예약 저장" Padding="20,5" FontWeight="SemiBold" Click="OnSaveClick" />
+                <Button x:Name="BtnSimulate" Content="지금 테스트(시뮬레이션)" Padding="12,5" Margin="12,0,0,0" Click="OnSimulateClick" />
+                <Button x:Name="BtnCancel" Content="이번 종료 취소" Padding="12,5" Margin="12,0,0,0" Click="OnCancelClick" />
                 <Button Content="미루기" Padding="12,5" Margin="6,0,0,0" Click="OnSnoozeClick" />
             </StackPanel>
         </StackPanel>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,6,0">
-                <GroupBox Header="예약 (바꾼 뒤 '예약 저장'을 눌러야 적용됩니다)">
+                <GroupBox x:Name="GrpSchedule" Header="예약 (바꾼 뒤 '예약 저장'을 눌러야 적용됩니다)">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <CheckBox x:Name="ChkEnabled" Content="예약 종료 사용" VerticalAlignment="Center" Margin="0,0,20,0" />

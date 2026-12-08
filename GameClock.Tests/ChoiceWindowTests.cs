@@ -65,6 +65,12 @@ public class ChoiceWindowTests
     public void Enter는_기본_선택이다()
         => Assert.Equal(new[] { 0 }, Press(Key.Enter, 0, 1, "예", "아니오"));
 
+    [Theory]
+    [InlineData(Key.Enter)]
+    [InlineData(Key.Escape)]
+    public void 세_버튼_팝업은_Enter와_Esc_모두_취소다(Key key)
+        => Assert.Equal(new[] { 2 }, Press(key, 2, 2, "종료 예약", "카운트다운", "취소"));
+
     [Fact]
     public void Esc는_아니오다()
         => Assert.Equal(new[] { 1 }, Press(Key.Escape, 0, 1, "예", "아니오"));

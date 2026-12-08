@@ -21,8 +21,8 @@ public partial class HotkeyTab : UserControl
     private static readonly (HotkeyAction Action, string Label)[] Items =
     {
         (HotkeyAction.ToggleClock, "시계 숨기기/보이기"),
-        (HotkeyAction.Snooze, "종료 미루기"),
-        (HotkeyAction.Cancel, "종료 취소/정지"),
+        (HotkeyAction.Snooze, "미루기(공용)"),
+        (HotkeyAction.Cancel, "취소/정지(공용)"),
     };
 
     private readonly Dictionary<HotkeyAction, TextBlock> _keys = new();
@@ -35,7 +35,7 @@ public partial class HotkeyTab : UserControl
     {
         InitializeComponent();
         PreviewKeyDown += OnPreviewKeyDown;
-        Unloaded += (_, _) => EndCapture();
+        Unloaded += (_, _) => _ = EndCapture();
     }
 
     public void Initialize(ConfigService config, HotkeyManager hotkeys, Func<bool, bool> setToggleEnabled)
@@ -48,18 +48,18 @@ public partial class HotkeyTab : UserControl
         RefreshKeys();
     }
 
-    /// <summary>키 입력 대기를 끝내고 해제했던 단축키를 다시 등록한다.</summary>
-    public void EndCapture()
+    /// <summary>키 입력 대기를 끝내고 해제했던 단축키를 다시 등록한다. 돌려주는 값은 재등록에 실패한 항목 이름.</summary>
+    public IReadOnlyList<string> EndCapture()
     {
-        if (_capturing is null || _hotkeys is null) return;
+        if (_capturing is null || _hotkeys is null) return Array.Empty<string>();
 
         _capturing = null;
         if (_captureButton is not null) _captureButton.Content = "지정";
         _captureButton = null;
 
-        var failed = _hotkeys.Resume();
-        if (failed.Count > 0)
-            TxtMessage.Text = $"다른 프로그램이 사용 중이라 등록하지 못한 단축키: {string.Join(", ", failed.Select(NameOf))}";
+        var failed = _hotkeys.Resume().Select(NameOf).ToList();
+        if (failed.Count > 0) TxtMessage.Text = HotkeyReport.Message("", failed);
+        return failed;
     }
 
     private void AddRow(HotkeyAction action, string label)
@@ -73,8 +73,8 @@ public partial class HotkeyTab : UserControl
         assign.LostKeyboardFocus += (_, _) => { if (_captureButton == assign) EndCapture(); };
         reset.Click += (_, _) =>
         {
-            EndCapture();
-            if (_hotkeys is not null) Report(action, _hotkeys.Reset(action));
+            var failed = EndCapture();
+            if (_hotkeys is not null) Report(action, _hotkeys.Reset(action), failed);
         };
 
         row.Children.Add(new TextBlock { Text = label, Width = 150, VerticalAlignment = VerticalAlignment.Center });
@@ -122,20 +122,21 @@ public partial class HotkeyTab : UserControl
         if (!HotkeyGesture.IsUsableKey(key)) return; // 수식키만 눌린 상태: 일반 키를 기다린다.
 
         var result = _hotkeys.Assign(action, new HotkeyGesture(modifiers, key));
-        EndCapture();
-        Report(action, result);
+        var failed = EndCapture();
+        Report(action, result, failed);
     }
 
-    private void Report(HotkeyAction action, HotkeyAssignResult result)
+    private void Report(HotkeyAction action, HotkeyAssignResult result, IReadOnlyList<string> failed)
     {
         RefreshKeys();
-        TxtMessage.Text = result switch
+        var message = result switch
         {
             HotkeyAssignResult.Ok => $"{NameOf(action)}: {_hotkeys!.GestureOf(action)}(으)로 지정했습니다.",
             HotkeyAssignResult.NoModifier => "Ctrl·Alt·Win 중 하나를 함께 눌러야 합니다(Shift만으로는 안 됩니다). 이전 키를 유지합니다.",
             HotkeyAssignResult.Duplicate => "다른 항목에서 이미 쓰는 조합입니다. 이전 키를 유지합니다.",
             _ => "다른 프로그램이 사용 중입니다. 이전 키를 유지합니다.",
         };
+        TxtMessage.Text = HotkeyReport.Message(message, failed);
     }
 
     private void RefreshKeys()
