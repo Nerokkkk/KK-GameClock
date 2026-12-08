@@ -15,8 +15,10 @@
 | 항목 | 기본값 | 동작 |
 |------|--------|------|
 | 시계 숨기기/보이기 | `Ctrl+Alt+T` | 누를 때마다 숨김/보임 전환 |
-| 종료 미루기 | `Ctrl+Alt+S` | 종료까지 5분 미만일 때만 |
-| 종료 취소/정지 | `Ctrl+Alt+C` | 확인 팝업(Enter 예, Esc 아니오) |
+| 미루기(공용) | `Ctrl+Alt+S` | 5분 미만 남은 쪽을 미룸. 둘 다면 종료 예약 |
+| 취소/정지(공용) | `Ctrl+Alt+C` | 확인 팝업. 둘 다 진행 중이면 `종료 예약` / `카운트다운` / `취소` 중 선택 |
+
+팝업은 키보드로 답할 수 있습니다. 예/아니오는 Enter가 예, Esc가 아니오이고, 셋 중 고르는 팝업은 Enter와 Esc 모두 `취소`입니다.
 
 ## 예약 종료
 설정창 `종료 예약` 탭에서 설정하고 **`예약 저장`** 을 눌러야 적용됩니다.
@@ -49,6 +51,14 @@
 - 앱이 꺼져 있으면 종료되지 않습니다. 부팅 시 자동 실행을 권장합니다.
 - 미루기·취소 상태는 저장하지 않습니다. 매일 반복에서 취소한 뒤 목표 시각 전에 앱을 다시 켜면 그 회차가 다시 잡힙니다.
 
+## 카운트다운
+설정창 `카운트다운` 탭에서 설정하고 **`카운트다운 저장`** 을 눌러야 적용됩니다. 모드, 사전 알림, 단계별 효과음, 색 순환, 남은 시간 표시, 표시 위치, 미루기 규칙은 예약 종료와 같고 값은 따로 저장합니다. 한 번에 하나만 동작합니다.
+
+- 0초가 되어도 PC를 끄지 않습니다. `시간이 됐습니다` 알림이 깜박이고 `종료 효과음`이 한 번 납니다.
+- 이후 `+00:01`, `+00:02`처럼 초과 시간이 흐릅니다. 취소/정지 단축키, 트레이 메뉴, 설정창의 `카운트다운 정지`로 멈출 때까지 유지됩니다.
+- 종료 예약이 `□분 전부터 배경색 순환`에 설정한 시점에 도달하면 종료 예약이 우선합니다. 화면에 나온 카운트다운은 안내 알림과 함께 종료됩니다.
+- 초과 표시는 앱을 다시 켜면 남지 않습니다.
+
 설정 파일: `%APPDATA%\GameClock\config.json` (직접 편집해도 되지만 설정창을 권장), 오류 로그: 같은 폴더의 `error.log`.
 
 ## 반드시 알아둘 점
@@ -74,7 +84,7 @@ dotnet test GameClock.Tests
 GameClock/
   Core/       순수 로직 (AnchorMath, TimeFormatter, ProfileNormalizer, ShutdownSchedule, ColorCycle ...) — 테스트 대상
   Models/     AppConfig, GameProfile
-  Services/   ConfigService, ForegroundWatcher, ClockController, TrayIconService, AutostartService, HotkeyService, ShutdownScheduler, ShutdownCoordinator ...
-  Views/      OverlayWindow, AlertWindow, ChoiceWindow, SettingsWindow, ShutdownTab, HotkeyTab, ProcessPickerWindow
+  Services/   ConfigService, ForegroundWatcher, ClockController, TrayIconService, AutostartService, HotkeyManager, ShutdownScheduler, ScheduleHub, CountdownRunner, ShutdownCoordinator ...
+  Views/      OverlayWindow, AlertWindow, ChoiceWindow, SettingsWindow, ScheduleTab, HotkeyTab, ProcessPickerWindow
 GameClock.Tests/
 ```
