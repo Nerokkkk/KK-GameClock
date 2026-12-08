@@ -18,6 +18,15 @@ public sealed record TickTickTaskDto
     public string? TimeZone { get; init; }
 }
 
+/// <summary>Open API의 Project 중 쓰는 항목.</summary>
+public sealed record TickTickProjectDto
+{
+    public string? Id { get; init; }
+
+    /// <summary>보관한 프로젝트면 true.</summary>
+    public bool? Closed { get; init; }
+}
+
 /// <summary>시작·끝 시각이 있는 할일. 시각은 이 PC의 시각이다.</summary>
 /// <param name="IsOverdue">기한 지난 할일 목록에서 온 것. 시각의 뜻은 OverdueTasks를 따른다.</param>
 public sealed record TimedTask(
@@ -32,6 +41,7 @@ public static class TodayTasks
             .Select(task => ToTimed(task, zone))
             .OfType<TimedTask>()
             .Where(task => IsOn(task, now.Date))
+            .DistinctBy(task => (task.Id, task.Start, task.End)) // 두 조회에 겹쳐 온 것
             .OrderBy(task => task.Start)
             .ThenBy(task => task.End)
             .ToList();
@@ -40,7 +50,7 @@ public static class TodayTasks
     public static (DateTimeOffset From, DateTimeOffset To) QueryRange(DateTime now, TimeZoneInfo zone)
         => (At(now.Date.AddDays(-7), zone), At(now.Date.AddDays(6), zone));
 
-    internal static DateTimeOffset At(DateTime local, TimeZoneInfo zone)
+    private static DateTimeOffset At(DateTime local, TimeZoneInfo zone)
     {
         var unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
         return new DateTimeOffset(unspecified, zone.GetUtcOffset(unspecified));

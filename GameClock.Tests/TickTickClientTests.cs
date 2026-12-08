@@ -131,16 +131,42 @@ public class TickTickClientTests
     }
 
     [Fact]
-    public async Task 시작한_미완료_할일_조회의_요청_모양()
+    public async Task 프로젝트를_지정한_undone_요청_모양()
     {
-        var (client, handler) = Create(body: """[{ "id": "t1", "projectId": "p1", "isAllDay": true }]""");
+        var (client, handler) = Create(body: "[]");
 
-        var tasks = await client.GetOpenTasksStartedByAsync(new DateTimeOffset(2026, 12, 8, 14, 0, 0, TimeSpan.FromHours(9)));
+        await client.GetUndoneTasksAsync(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, new[] { "p1", "inbox" });
 
-        Assert.True(Assert.Single(tasks).IsAllDay);
+        Assert.Equal(
+            """{"projectIds":["p1","inbox"],"startDate":"1970-01-01T00:00:00+0000","endDate":"1970-01-01T00:00:00+0000"}""",
+            Assert.Single(handler.Requests).Body);
+    }
+
+    [Fact]
+    public async Task 프로젝트_목록_조회의_요청_모양()
+    {
+        var (client, handler) = Create(body: """[{ "id": "p1", "name": "일", "closed": true }]""");
+
+        var project = Assert.Single(await client.GetProjectsAsync());
+
+        Assert.Equal(("p1", true), (project.Id, project.Closed));
         var request = Assert.Single(handler.Requests);
-        Assert.Equal(("POST", "https://api.ticktick.com/open/v1/task/filter"), (request.Method, request.Url));
-        Assert.Equal("""{"endDate":"2026-12-08T05:00:00+0000","status":[0]}""", request.Body);
+        // 페이지 인자를 주면 200개로 잘리므로 주지 않는다.
+        Assert.Equal(("GET", "https://api.ticktick.com/open/v1/project"), (request.Method, request.Url));
+    }
+
+    [Theory]
+    [InlineData("""{ "project": null, "tasks": [{ "id": "t1", "projectId": "inbox9" }] }""", 1)]
+    [InlineData("""{ "columns": [] }""", 0)]
+    public async Task 프로젝트_할일_조회의_요청_모양(string body, int count)
+    {
+        var (client, handler) = Create(body: body);
+
+        var tasks = await client.GetProjectTasksAsync("inbox");
+
+        Assert.Equal(count, tasks.Count);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(("GET", "https://api.ticktick.com/open/v1/project/inbox/data"), (request.Method, request.Url));
     }
 
     [Fact]

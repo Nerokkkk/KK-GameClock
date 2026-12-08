@@ -26,16 +26,46 @@ internal sealed class FakeTickTick : ITickTickClient
     private static TickTickException Unreachable() => new("연결 실패", isUnsent: true);
 
     public IReadOnlyList<TickTickTaskDto> Undone { get; init; } = Array.Empty<TickTickTaskDto>();
-    public IReadOnlyList<TickTickTaskDto> Started { get; init; } = Array.Empty<TickTickTaskDto>();
-    public DateTimeOffset? StartedUntil { get; private set; }
+    public int UndoneCalls { get; private set; }
 
-    public Task<IReadOnlyList<TickTickTaskDto>> GetUndoneTasksAsync(DateTimeOffset from, DateTimeOffset to)
-        => Task.FromResult(Undone);
+    public IReadOnlyList<string>? UndoneProjectIds { get; private set; }
+    public bool IsUndoneFailing { get; init; }
 
-    public Task<IReadOnlyList<TickTickTaskDto>> GetOpenTasksStartedByAsync(DateTimeOffset until)
+    public Task<IReadOnlyList<TickTickTaskDto>> GetUndoneTasksAsync(
+        DateTimeOffset from, DateTimeOffset to, IReadOnlyList<string>? projectIds = null)
     {
-        StartedUntil = until;
-        return Task.FromResult(Started);
+        UndoneCalls++;
+        UndoneProjectIds = projectIds;
+        return IsUndoneFailing
+            ? Task.FromException<IReadOnlyList<TickTickTaskDto>>(Unreachable())
+            : Task.FromResult(Undone);
+    }
+
+    public IReadOnlyList<TickTickProjectDto> Projects { get; init; } = Array.Empty<TickTickProjectDto>();
+    public Dictionary<string, TickTickTaskDto[]> ProjectTasks { get; } = new();
+    public HashSet<string> FailingProjects { get; } = new();
+    public bool IsProjectListFailing { get; init; }
+    public List<string> ProjectReads { get; } = new();
+    public int MaxReadsInFlight { get; private set; }
+
+    /// <summary>지정하면 이것이 끝날 때까지 프로젝트 조회가 답하지 않는다.</summary>
+    public Task? ReadGate { get; init; }
+
+    private int _readsInFlight;
+
+    public Task<IReadOnlyList<TickTickProjectDto>> GetProjectsAsync()
+        => IsProjectListFailing
+            ? Task.FromException<IReadOnlyList<TickTickProjectDto>>(Unreachable())
+            : Task.FromResult(Projects);
+
+    public async Task<IReadOnlyList<TickTickTaskDto>> GetProjectTasksAsync(string projectId)
+    {
+        ProjectReads.Add(projectId);
+        MaxReadsInFlight = Math.Max(MaxReadsInFlight, ++_readsInFlight);
+        if (ReadGate is not null) await ReadGate;
+        _readsInFlight--;
+        if (FailingProjects.Contains(projectId)) throw Unreachable();
+        return ProjectTasks.TryGetValue(projectId, out var tasks) ? tasks : Array.Empty<TickTickTaskDto>();
     }
 
     public Task CheckAsync() => Task.CompletedTask;

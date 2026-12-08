@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
-
-using GameClock.Services;
 
 namespace GameClock.Core;
 
@@ -13,18 +10,6 @@ namespace GameClock.Core;
 /// </summary>
 public static class OverdueTasks
 {
-    /// <summary>
-    /// 시작한 미완료 할일 전체와 오늘 목록의 조회 결과를 합친다.
-    /// 앞의 것은 오래된 할일까지 주지만 받은 편지함 포함 여부가 문서에 없어, 뒤의 것으로 최근 할일을 보탠다.
-    /// </summary>
-    public static async Task<IReadOnlyList<TimedTask>> LoadAsync(ITickTickClient client, DateTime now, TimeZoneInfo zone)
-    {
-        var started = await client.GetOpenTasksStartedByAsync(TodayTasks.At(now, zone));
-        var (from, to) = TodayTasks.QueryRange(now, zone);
-        var recent = await client.GetUndoneTasksAsync(from, to);
-        return Select(started.Concat(recent), now, zone);
-    }
-
     /// <summary>마감이 오래된 순. 오늘 목록에 있는 할일은 뺀다.</summary>
     public static IReadOnlyList<TimedTask> Select(IEnumerable<TickTickTaskDto> tasks, DateTime now, TimeZoneInfo zone)
     {
