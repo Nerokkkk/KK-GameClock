@@ -241,6 +241,38 @@ public class ShutdownPreemptsCountdownTests
         Assert.Single(h.PreemptedAt); // 직후
     }
 
+    // 지금 테스트(시뮬레이션)는 연습이므로 실제 카운트다운을 건드리면 안 된다.
+    [Fact]
+    public void 시뮬레이션은_카운트다운을_끝내거나_저장값을_바꾸지_않는다()
+    {
+        var target = HubHarness.At(15, 5);
+        var h = new HubHarness(HubHarness.At(15, 0), countdown: HubHarness.CountdownAt(target));
+        var saved = h.Countdown;
+
+        Assert.True(h.Hub.Shutdown.StartSimulation(TimeSpan.FromSeconds(125)));
+        h.RunUntil(HubHarness.At(15, 2));
+
+        Assert.False(h.Hub.IsShutdownDominant);
+        Assert.Empty(h.PreemptedAt);
+        Assert.Equal(saved, h.Countdown);
+        Assert.Equal(target, h.Hub.Countdown.State.Target);
+        Assert.True(h.Hub.Display().Stage.HasFlag(DisplayStage.Timer));
+    }
+
+    [Fact]
+    public void 시뮬레이션_중에도_카운트다운은_알리고_끝까지_간다()
+    {
+        var h = new HubHarness(HubHarness.At(15, 0), countdown: HubHarness.CountdownAt(HubHarness.At(15, 1, 30)));
+        h.Alerts.Clear();
+
+        h.Hub.Shutdown.StartSimulation(TimeSpan.FromSeconds(125));
+        h.RunUntil(HubHarness.At(15, 1, 31));
+
+        Assert.Contains(AlertKind.Sec60, h.Alerts);
+        Assert.Equal(1, h.Finished);
+        Assert.True(h.Hub.Countdown.IsOvertime);
+    }
+
     [Fact]
     public void 전환_뒤에는_종료_예약이_표시되고_카운트다운은_끝나지_않는다()
     {
