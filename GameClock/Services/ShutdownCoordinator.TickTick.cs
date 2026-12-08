@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
 
 using GameClock.Core;
 using GameClock.Views;
@@ -37,20 +35,12 @@ public sealed partial class ShutdownCoordinator
         }
 
         _picker = new TickTickPickerWindow(
-            LoadTodayTasksAsync,
-            () => OverdueTasks.LoadAsync(_tickTick, DateTime.Now, TimeZoneInfo.Local),
+            cancel => PickerTaskLoader.LoadAsync(_tickTick, DateTime.Now, TimeZoneInfo.Local, cancel),
             _config.Current.ShowOverdueTasks);
         _picker.OverdueToggled += isOn => _config.Update(c => c with { ShowOverdueTasks = isOn });
         _picker.Closed += (_, _) => _picker = null;
         _picker.StartRequested += RequestTaskStart;
         _picker.ShowOn(_controller.ActiveMonitor);
-    }
-
-    private async Task<IReadOnlyList<TimedTask>> LoadTodayTasksAsync()
-    {
-        var (from, to) = TodayTasks.QueryRange(DateTime.Now, TimeZoneInfo.Local);
-        var tasks = await _tickTick.GetUndoneTasksAsync(from, to);
-        return TodayTasks.Select(tasks, DateTime.Now, TimeZoneInfo.Local);
     }
 
     private void RequestTaskStart(TimedTask task)

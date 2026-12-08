@@ -17,10 +17,14 @@ namespace GameClock.Services;
 /// <summary>TickTick 공개 Open API 중 쓰는 것. 테스트에서는 가짜를 쓴다. 실패는 TickTickException.</summary>
 public interface ITickTickClient
 {
-    Task<IReadOnlyList<TickTickTaskDto>> GetUndoneTasksAsync(DateTimeOffset from, DateTimeOffset to);
+    /// <param name="projectIds">생략하면 접근할 수 있는 모든 프로젝트. 받은 편지함은 "inbox".</param>
+    Task<IReadOnlyList<TickTickTaskDto>> GetUndoneTasksAsync(
+        DateTimeOffset from, DateTimeOffset to, IReadOnlyList<string>? projectIds = null);
 
-    /// <summary>시작 시각이 until 이전인 미완료 할일. 한 번에 최대 200건.</summary>
-    Task<IReadOnlyList<TickTickTaskDto>> GetOpenTasksStartedByAsync(DateTimeOffset until);
+    Task<IReadOnlyList<TickTickProjectDto>> GetProjectsAsync();
+
+    /// <summary>프로젝트 하나의 미완료 할일. 받은 편지함은 "inbox".</summary>
+    Task<IReadOnlyList<TickTickTaskDto>> GetProjectTasksAsync(string projectId);
 
     /// <summary>토큰이 통하는지 읽기 요청으로 확인한다.</summary>
     Task CheckAsync();
@@ -44,6 +48,8 @@ public sealed class TickTickClient(HttpClient http, Func<string?> token) : ITick
     private const string BaseAddress = "https://api.ticktick.com/open/v1/";
     private const int TimingType = 1;
 
+    private sealed record ProjectData(List<TickTickTaskDto>? Tasks);
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -51,21 +57,34 @@ public sealed class TickTickClient(HttpClient http, Func<string?> token) : ITick
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    // projectIds를 생략하면 접근할 수 있는 모든 프로젝트를 찾는다.
-    public Task<IReadOnlyList<TickTickTaskDto>> GetUndoneTasksAsync(DateTimeOffset from, DateTimeOffset to)
-        => ReadTasksAsync("task/undone", new { StartDate = Stamp(from.UtcDateTime), EndDate = Stamp(to.UtcDateTime) });
-
-    // filter의 endDate는 할일의 startDate와 비교한다.
-    public Task<IReadOnlyList<TickTickTaskDto>> GetOpenTasksStartedByAsync(DateTimeOffset until)
-        => ReadTasksAsync("task/filter", new { EndDate = Stamp(until.UtcDateTime), Status = new[] { 0 } });
-
-    private async Task<IReadOnlyList<TickTickTaskDto>> ReadTasksAsync(string path, object query)
+    public async Task<IReadOnlyList<TickTickTaskDto>> GetUndoneTasksAsync(
+        DateTimeOffset from, DateTimeOffset to, IReadOnlyList<string>? projectIds = null)
     {
-        var body = await SendAsync(HttpMethod.Post, path, query);
+        var start = Stamp(from.UtcDateTime);
+        var end = Stamp(to.UtcDateTime);
+        object query = projectIds is null
+            ? new { StartDate = start, EndDate = end }
+            : new { ProjectIds = projectIds, StartDate = start, EndDate = end };
+        return Parse<List<TickTickTaskDto>>(await SendAsync(HttpMethod.Post, "task/undone", query))
+            ?? new List<TickTickTaskDto>();
+    }
+
+    // 페이지 인자(offset·limit)를 주면 200개로 잘리므로 주지 않는다.
+    public async Task<IReadOnlyList<TickTickProjectDto>> GetProjectsAsync()
+        => Parse<List<TickTickProjectDto>>(await SendAsync(HttpMethod.Get, "project"))
+            ?? new List<TickTickProjectDto>();
+
+    public async Task<IReadOnlyList<TickTickTaskDto>> GetProjectTasksAsync(string projectId)
+    {
+        var body = await SendAsync(HttpMethod.Get, $"project/{Uri.EscapeDataString(projectId)}/data");
+        return Parse<ProjectData>(body)?.Tasks ?? new List<TickTickTaskDto>();
+    }
+
+    private static T? Parse<T>(string body)
+    {
         try
         {
-            return JsonSerializer.Deserialize<List<TickTickTaskDto>>(body, JsonOptions)
-                ?? new List<TickTickTaskDto>();
+            return JsonSerializer.Deserialize<T>(body, JsonOptions);
         }
         catch (JsonException)
         {

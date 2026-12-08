@@ -3,9 +3,41 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="TickTick 할일 카운트다운" Width="480" SizeToContent="Height" ResizeMode="NoResize"
         WindowStyle="ToolWindow" ShowInTaskbar="False" Topmost="True" FontSize="13">
+    <Window.Resources>
+        <!-- 켜짐/꺼짐이 보이는 슬라이드 스위치. 동작과 키보드 조작은 CheckBox 그대로다. -->
+        <Style x:Key="SwitchStyle" TargetType="CheckBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" Background="{TemplateBinding Background}">
+                            <ContentPresenter VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <Border x:Name="SwitchTrack" Width="38" Height="20" CornerRadius="10" Background="#9CA3AF"
+                                    BorderThickness="2" BorderBrush="Transparent">
+                                <Ellipse x:Name="SwitchThumb" Width="14" Height="14" Margin="1,0" Fill="White"
+                                         HorizontalAlignment="Left" />
+                            </Border>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="SwitchTrack" Property="Background" Value="#2563EB" />
+                                <Setter TargetName="SwitchThumb" Property="HorizontalAlignment" Value="Right" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="SwitchTrack" Property="BorderBrush" Value="#111827" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <StackPanel Margin="14">
         <DockPanel Margin="0,0,0,6">
-            <CheckBox x:Name="ChkOverdue" DockPanel.Dock="Right" Content="기한 지난 할 일" VerticalAlignment="Center" />
+            <CheckBox x:Name="ChkOverdue" DockPanel.Dock="Right" Content="기한 지난 할 일" VerticalAlignment="Center"
+                      Style="{StaticResource SwitchStyle}" />
             <TextBlock Text="오늘의 시간 지정 할일" FontWeight="SemiBold" />
         </DockPanel>
         <ListBox x:Name="TaskList" Height="220" SelectionChanged="OnSelectionChanged" />

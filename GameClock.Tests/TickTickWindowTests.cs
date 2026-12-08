@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 using GameClock.Core;
 using GameClock.Services;
@@ -15,6 +17,7 @@ using Xunit;
 
 using Button = System.Windows.Controls.Button;
 using CheckBox = System.Windows.Controls.CheckBox;
+using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using ListBox = System.Windows.Controls.ListBox;
 using TextBox = System.Windows.Controls.TextBox;
@@ -81,7 +84,8 @@ public class TickTickWindowTests
 
     private static TickTickPickerWindow Picker(Func<Task<IReadOnlyList<TimedTask>>> load, List<TimedTask> started)
     {
-        var window = new TickTickPickerWindow(load);
+        var window = new TickTickPickerWindow(
+            async _ => new PickerTasks(await load(), Array.Empty<TimedTask>(), null));
         window.StartRequested += started.Add;
         window.ShowOn(OffScreen);
         return window;
@@ -137,14 +141,19 @@ public class TickTickWindowTests
     private static readonly TimedTask Late =
         new("c", "p", "기능 점검", DateTime.Now.AddDays(-3), DateTime.Now.AddDays(-3), IsOverdue: true);
 
-    private static Func<Task<IReadOnlyList<TimedTask>>> Loads(params TimedTask[] tasks)
-        => () => Task.FromResult<IReadOnlyList<TimedTask>>(tasks);
+    private static Func<CancellationToken, Task<PickerTasks>> Loads(
+        TimedTask[] overdue, string? warning = null, Action? onLoad = null)
+        => _ =>
+        {
+            onLoad?.Invoke();
+            return Task.FromResult(new PickerTasks(new[] { Upcoming }, overdue, warning));
+        };
 
     private static TickTickPickerWindow OverduePicker(
-        Func<Task<IReadOnlyList<TimedTask>>> overdue, bool isShown, List<TimedTask>? started = null,
+        Func<CancellationToken, Task<PickerTasks>> load, bool isShown, List<TimedTask>? started = null,
         List<bool>? toggles = null)
     {
-        var window = new TickTickPickerWindow(Loads(Upcoming), overdue, isShown);
+        var window = new TickTickPickerWindow(load, isShown);
         window.StartRequested += task => started?.Add(task);
         window.OverdueToggled += isOn => toggles?.Add(isOn);
         window.ShowOn(OffScreen);
@@ -157,16 +166,14 @@ public class TickTickWindowTests
     private static string Text(Window window, string name) => Find<TextBlock>(window, name).Text;
 
     [Fact]
-    public void 토글을_끄면_오늘_목록만이고_기한_지난_할일은_조회하지_않는다()
+    public void 토글을_끄면_오늘_목록만이다()
     {
         ChoiceWindowTests.RunSta(() =>
         {
-            var loads = 0;
-            var window = OverduePicker(() => { loads++; return Loads(Late)(); }, isShown: false);
+            var window = OverduePicker(Loads(new[] { Late }), isShown: false);
 
             Assert.False(Find<CheckBox>(window, "ChkOverdue").IsChecked);
             Assert.Equal(new[] { TaskText.Row(Upcoming, DateTime.Now) }, Labels(window));
-            Assert.Equal(0, loads);
             window.Close();
         });
     }
@@ -175,9 +182,10 @@ public class TickTickWindowTests
     public void 토글을_켜면_구분선_아래에_기한_지난_할일을_보여주고_끄면_되돌린다()
     {
         var toggles = new List<bool>();
+        var loads = 0;
         ChoiceWindowTests.RunSta(() =>
         {
-            var window = OverduePicker(Loads(Late), isShown: false, toggles: toggles);
+            var window = OverduePicker(Loads(new[] { Late }, onLoad: () => loads++), isShown: false, toggles: toggles);
             var check = Find<CheckBox>(window, "ChkOverdue");
             var list = Find<ListBox>(window, "TaskList");
 
@@ -194,6 +202,7 @@ public class TickTickWindowTests
         });
 
         Assert.Equal(new[] { true, false }, toggles);
+        Assert.Equal(1, loads); // 토글은 다시 조회하지 않는다
     }
 
     [Fact]
@@ -201,7 +210,7 @@ public class TickTickWindowTests
     {
         ChoiceWindowTests.RunSta(() =>
         {
-            var window = OverduePicker(Loads(), isShown: true);
+            var window = OverduePicker(Loads(Array.Empty<TimedTask>()), isShown: true);
             var list = Find<ListBox>(window, "TaskList");
 
             Assert.Equal(
@@ -223,7 +232,7 @@ public class TickTickWindowTests
         var started = new List<TimedTask>();
         ChoiceWindowTests.RunSta(() =>
         {
-            var window = OverduePicker(Loads(Late), isShown: true, started);
+            var window = OverduePicker(Loads(new[] { Late }), isShown: true, started);
             Find<ListBox>(window, "TaskList").SelectedIndex = 2;
 
             Assert.Equal("기능 점검", Text(window, "TxtTitle"));
@@ -240,18 +249,60 @@ public class TickTickWindowTests
     }
 
     [Fact]
-    public void 기한_지난_할일을_불러오지_못해도_오늘_목록은_남는다()
+    public void 토글은_밀어서_켜고_끄는_스위치_모양이다()
     {
         ChoiceWindowTests.RunSta(() =>
         {
-            var window = OverduePicker(
-                () => Task.FromException<IReadOnlyList<TimedTask>>(new TickTickException("TickTick에 연결하지 못했습니다.")),
-                isShown: true);
+            var window = OverduePicker(Loads(Array.Empty<TimedTask>()), isShown: false);
+            var check = Find<CheckBox>(window, "ChkOverdue");
+            var thumb = (FrameworkElement)check.Template.FindName("SwitchThumb", check);
 
-            Assert.Single(Labels(window));
-            Assert.Equal("TickTick에 연결하지 못했습니다.", Text(window, "TxtStatus"));
-            Assert.True(Find<Button>(window, "BtnStart").IsEnabled);
+            Assert.Equal("기한 지난 할 일", check.Content);
+            Assert.NotNull(check.Template.FindName("SwitchTrack", check));
+            Assert.Equal(HorizontalAlignment.Left, thumb.HorizontalAlignment);
+
+            check.IsChecked = true;
+            window.UpdateLayout();
+            Assert.Equal(HorizontalAlignment.Right, thumb.HorizontalAlignment);
             window.Close();
+        });
+    }
+
+    // 일부만 읽었으면 "없습니다"라고 단정하지 않는다.
+    [Theory]
+    [InlineData(true, 3)]
+    [InlineData(false, 1)]
+    public void 일부만_불러오면_받은_할일은_보여주고_이유를_알린다(bool hasOverdue, int rows)
+    {
+        ChoiceWindowTests.RunSta(() =>
+        {
+            var overdue = hasOverdue ? new[] { Late } : Array.Empty<TimedTask>();
+            var window = OverduePicker(Loads(overdue, "일부를 불러오지 못했습니다."), isShown: true);
+            var list = Find<ListBox>(window, "TaskList");
+
+            Assert.Equal(rows, list.Items.Count);
+            list.SelectedIndex = rows - 1; // 고른 뒤에도 안내는 남는다
+            Assert.Equal("일부를 불러오지 못했습니다.", Text(window, "TxtStatus"));
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void 창을_닫으면_조회에_중단을_알리고_늦은_결과는_버린다()
+    {
+        ChoiceWindowTests.RunSta(() =>
+        {
+            CancellationToken token = default;
+            var pending = new TaskCompletionSource<PickerTasks>();
+            var window = OverduePicker(cancel => { token = cancel; return pending.Task; }, isShown: true);
+            Assert.False(token.IsCancellationRequested);
+
+            window.Close();
+            Assert.True(token.IsCancellationRequested);
+
+            pending.SetResult(new PickerTasks(new[] { Upcoming }, Array.Empty<TimedTask>(), null));
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.Empty(Find<ListBox>(window, "TaskList").Items);
         });
     }
 

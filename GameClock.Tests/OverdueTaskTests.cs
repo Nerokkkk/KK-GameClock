@@ -139,22 +139,6 @@ public class OverdueTaskFilterTests
 
         Assert.Equal(expected, TaskText.Elapsed(task, Now));
     }
-
-    [Fact]
-    public async Task 두_조회를_합쳐_기한_지난_할일을_불러온다()
-    {
-        var client = new FakeTickTick
-        {
-            Undone = new[] { Dto("최근", Utc(7, 10), Utc(7, 11)) },
-            Started = new[] { Dto("오래됨", Utc(1, 10), Utc(1, 11)), Dto("최근", Utc(7, 10), Utc(7, 11)) },
-        };
-
-        var tasks = await OverdueTasks.LoadAsync(client, Now, Seoul);
-
-        Assert.Equal(new[] { "오래됨", "최근" }, tasks.Select(t => t.Id));
-        Assert.Equal(new DateTimeOffset(2026, 12, 8, 14, 0, 0, TimeSpan.FromHours(9)), client.StartedUntil);
-        Assert.Empty(client.Calls); // 읽기만 한다
-    }
 }
 
 /// <summary>기한 지난 할일은 거부하지 않고 +00:00부터 센다.</summary>

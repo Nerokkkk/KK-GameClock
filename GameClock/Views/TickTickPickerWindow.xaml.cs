@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -20,28 +21,26 @@ public partial class TickTickPickerWindow : Window
     private const string Separator = "───────────────";
     private const string NoOverdueText = "기한 지난 할 일이 없습니다";
 
-    private readonly Func<Task<IReadOnlyList<TimedTask>>> _load;
-    private readonly Func<Task<IReadOnlyList<TimedTask>>>? _loadOverdue;
+    private readonly Func<CancellationToken, Task<PickerTasks>> _load;
+    private readonly CancellationTokenSource _closing = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
 
     // 아직 불러오지 못했으면 null.
-    private IReadOnlyList<TimedTask>? _today;
-    private IReadOnlyList<TimedTask>? _overdue;
-    private bool _isLoadingOverdue;
+    private PickerTasks? _tasks;
 
-    public TickTickPickerWindow(
-        Func<Task<IReadOnlyList<TimedTask>>> load,
-        Func<Task<IReadOnlyList<TimedTask>>>? loadOverdue = null,
-        bool isOverdueShown = false)
+    public TickTickPickerWindow(Func<CancellationToken, Task<PickerTasks>> load, bool isOverdueShown = false)
     {
         _load = load;
-        _loadOverdue = loadOverdue;
         InitializeComponent();
         ChkOverdue.IsChecked = isOverdueShown;
         ChkOverdue.Checked += (_, _) => OnOverdueToggled(true);
         ChkOverdue.Unchecked += (_, _) => OnOverdueToggled(false);
         _timer.Tick += (_, _) => ShowRemaining();
-        Closed += (_, _) => _timer.Stop();
+        Closed += (_, _) =>
+        {
+            _timer.Stop();
+            _closing.Cancel();
+        };
     }
 
     public event Action<TimedTask>? StartRequested;
@@ -63,9 +62,16 @@ public partial class TickTickPickerWindow : Window
     private async Task LoadAsync()
     {
         TxtStatus.Text = "불러오는 중...";
+        var cancel = _closing.Token;
         try
         {
-            _today = await _load();
+            var tasks = await _load(cancel);
+            if (cancel.IsCancellationRequested) return;
+            _tasks = tasks;
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            return; // 창을 닫아 남은 조회를 그만뒀다.
         }
         catch (TickTickException ex)
         {
@@ -75,41 +81,17 @@ public partial class TickTickPickerWindow : Window
 
         var now = DateTime.Now;
         Render();
-        TaskList.SelectedIndex = _today.ToList().FindIndex(task => task.End > now);
+        TaskList.SelectedIndex = _tasks.Today.ToList().FindIndex(task => task.End > now);
         ShowListStatus();
-        if (IsOverdueShown) await LoadOverdueAsync();
-    }
-
-    private async Task LoadOverdueAsync()
-    {
-        if (_loadOverdue is null || _overdue is not null || _isLoadingOverdue) return;
-
-        _isLoadingOverdue = true;
-        TxtStatus.Text = "불러오는 중...";
-        try
-        {
-            _overdue = await _loadOverdue();
-            Render();
-            ShowListStatus();
-        }
-        catch (TickTickException ex)
-        {
-            TxtStatus.Text = ex.Message; // 오늘 목록은 그대로 쓸 수 있다. 토글을 다시 켜면 재시도한다.
-        }
-        finally
-        {
-            _isLoadingOverdue = false;
-        }
     }
 
     private void OnOverdueToggled(bool isOn)
     {
         OverdueToggled?.Invoke(isOn);
-        if (_today is null) return;
+        if (_tasks is null) return;
 
         Render();
         ShowListStatus();
-        if (isOn) _ = LoadOverdueAsync();
     }
 
     /// <summary>목록을 다시 만든다. 고른 할일이 남아 있으면 유지한다.</summary>
@@ -117,12 +99,14 @@ public partial class TickTickPickerWindow : Window
     {
         var selected = Selected;
         var now = DateTime.Now;
-        var items = _today!.Select(task => Item(TaskText.Row(task, now), task)).ToList();
-        if (IsOverdueShown && _overdue is not null)
+        var items = _tasks!.Today.Select(task => Item(TaskText.Row(task, now), task)).ToList();
+
+        // 일부를 읽지 못한 채 비어 있으면 "없습니다"라고 하지 않는다.
+        if (IsOverdueShown && (_tasks.Overdue.Count > 0 || _tasks.Warning is null))
         {
             items.Add(Item(Separator, null));
-            if (_overdue.Count == 0) items.Add(Item(NoOverdueText, null));
-            else items.AddRange(_overdue.Select(task => Item(TaskText.OverdueRow(task), task)));
+            if (_tasks.Overdue.Count == 0) items.Add(Item(NoOverdueText, null));
+            else items.AddRange(_tasks.Overdue.Select(task => Item(TaskText.OverdueRow(task), task)));
         }
 
         TaskList.ItemsSource = items;
@@ -138,7 +122,12 @@ public partial class TickTickPickerWindow : Window
     }
 
     private void ShowListStatus()
-        => TxtStatus.Text = _today is { Count: 0 } ? "오늘 시간 지정 할일이 없습니다." : "";
+    {
+        if (_tasks is null) return;
+
+        var empty = _tasks.Today.Count == 0 ? "오늘 시간 지정 할일이 없습니다." : null;
+        TxtStatus.Text = string.Join(" ", new[] { empty, _tasks.Warning }.Where(text => text is not null));
+    }
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -150,7 +139,7 @@ public partial class TickTickPickerWindow : Window
         TxtTitle.Text = task?.Title ?? "";
         TxtPeriod.Text = task is null ? "" : isOverdue ? TaskText.Deadline(task) : TaskText.Period(task, DateTime.Now);
         TxtDuration.Text = task is null || isOverdue ? "" : TaskText.Duration(task.End - task.Start);
-        TxtStatus.Text = "";
+        ShowListStatus();
         BtnStart.IsEnabled = task is not null;
         ShowRemaining();
     }
