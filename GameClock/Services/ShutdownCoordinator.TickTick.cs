@@ -36,7 +36,11 @@ public sealed partial class ShutdownCoordinator
             return;
         }
 
-        _picker = new TickTickPickerWindow(LoadTodayTasksAsync);
+        _picker = new TickTickPickerWindow(
+            LoadTodayTasksAsync,
+            () => OverdueTasks.LoadAsync(_tickTick, DateTime.Now, TimeZoneInfo.Local),
+            _config.Current.ShowOverdueTasks);
+        _picker.OverdueToggled += isOn => _config.Update(c => c with { ShowOverdueTasks = isOn });
         _picker.Closed += (_, _) => _picker = null;
         _picker.StartRequested += RequestTaskStart;
         _picker.ShowOn(_controller.ActiveMonitor);
@@ -85,7 +89,9 @@ public sealed partial class ShutdownCoordinator
         }
 
         Publish();
-        _tray.ShowBalloon($"'{task.Title}' 카운트다운을 시작했습니다. {task.End:HH:mm}에 끝납니다.");
+        _tray.ShowBalloon(task.IsOverdue
+            ? $"'{task.Title}' 카운트다운을 시작했습니다. 지금부터 초과 시간을 셉니다."
+            : $"'{task.Title}' 카운트다운을 시작했습니다. {task.End:HH:mm}에 끝납니다.");
     }
 
     /// <param name="then">할일 카운트다운을 정지한 뒤에 할 일.</param>

@@ -59,6 +59,9 @@ public sealed record AppConfig
 
     public HotkeySettings Hotkeys { get; init; } = new();
 
+    /// <summary>TickTick 선택창의 "기한 지난 할 일" 토글.</summary>
+    public bool ShowOverdueTasks { get; init; }
+
     /// <summary>최초 실행 시 채워 두는 기본 게임 목록(사용자가 자유롭게 삭제/수정 가능).</summary>
     public static AppConfig CreateDefault() => new()
     {

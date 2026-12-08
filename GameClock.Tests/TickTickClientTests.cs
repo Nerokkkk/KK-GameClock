@@ -131,6 +131,19 @@ public class TickTickClientTests
     }
 
     [Fact]
+    public async Task 시작한_미완료_할일_조회의_요청_모양()
+    {
+        var (client, handler) = Create(body: """[{ "id": "t1", "projectId": "p1", "isAllDay": true }]""");
+
+        var tasks = await client.GetOpenTasksStartedByAsync(new DateTimeOffset(2026, 12, 8, 14, 0, 0, TimeSpan.FromHours(9)));
+
+        Assert.True(Assert.Single(tasks).IsAllDay);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(("POST", "https://api.ticktick.com/open/v1/task/filter"), (request.Method, request.Url));
+        Assert.Equal("""{"endDate":"2026-12-08T05:00:00+0000","status":[0]}""", request.Body);
+    }
+
+    [Fact]
     public async Task 완료와_집중_기록의_요청_모양()
     {
         var (client, handler) = Create(body: "");
