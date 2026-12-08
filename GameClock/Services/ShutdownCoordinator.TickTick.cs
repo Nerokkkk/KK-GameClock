@@ -74,7 +74,9 @@ public sealed partial class ShutdownCoordinator
         }
 
         Publish();
-        _tray.ShowBalloon($"'{task.Title}' 카운트다운을 시작했습니다. {task.End:HH:mm}에 끝납니다.");
+        // 시작하자마자 종료 예약에 밀려났으면 그 안내만 남긴다.
+        if (_hub.Session is not null)
+            _tray.ShowBalloon($"'{task.Title}' 카운트다운을 시작했습니다. {task.End:HH:mm}에 끝납니다.");
     }
 
     /// <param name="then">할일 카운트다운을 정지한 뒤에 할 일.</param>
