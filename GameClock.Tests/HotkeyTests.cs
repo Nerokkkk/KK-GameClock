@@ -87,14 +87,14 @@ public class HotkeyManagerTests
     }
 
     [Fact]
-    public void 기본값은_T_S_C다()
+    public void 기본값은_T_S_C_K다()
     {
         var manager = Create();
 
         Assert.Equal("Ctrl+Alt+T", manager.GestureOf(HotkeyAction.ToggleClock).ToString());
         Assert.Equal("Ctrl+Alt+S", manager.GestureOf(HotkeyAction.Snooze).ToString());
         Assert.Equal("Ctrl+Alt+C", manager.GestureOf(HotkeyAction.Cancel).ToString());
-        Assert.Equal(new[] { "Ctrl+Alt+C", "Ctrl+Alt+S", "Ctrl+Alt+T" }, _registrar.Registered);
+        Assert.Equal(new[] { "Ctrl+Alt+C", "Ctrl+Alt+K", "Ctrl+Alt+S", "Ctrl+Alt+T" }, _registrar.Registered);
     }
 
     [Fact]
@@ -168,7 +168,7 @@ public class HotkeyManagerTests
         Assert.Equal(HotkeyAssignResult.InUse, manager.Assign(HotkeyAction.Snooze, Gestures.Of("Ctrl+Shift+P")));
 
         Assert.Equal("Ctrl+Alt+S", _settings.Snooze);
-        Assert.Equal(isWanted ? 3 : 0, _registrar.Registered.Count);
+        Assert.Equal(isWanted ? 4 : 0, _registrar.Registered.Count);
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public class HotkeyManagerTests
         var manager = Create();
 
         Assert.Equal(HotkeyAssignResult.Ok, manager.Assign(HotkeyAction.Snooze, Gestures.Of("Ctrl+Alt+S")));
-        Assert.Equal(3, _registrar.Registered.Count);
+        Assert.Equal(4, _registrar.Registered.Count);
     }
 
     [Fact]
@@ -201,7 +201,7 @@ public class HotkeyManagerTests
         manager.Assign(HotkeyAction.Snooze, Gestures.Of("Ctrl+Shift+O"));
         manager.Assign(HotkeyAction.Snooze, Gestures.Of("Ctrl+Shift+I"));
 
-        Assert.Equal(new[] { "Ctrl+Alt+C", "Ctrl+Alt+T", "Ctrl+Shift+I" }, _registrar.Registered);
+        Assert.Equal(new[] { "Ctrl+Alt+C", "Ctrl+Alt+K", "Ctrl+Alt+T", "Ctrl+Shift+I" }, _registrar.Registered);
     }
 
     [Fact]
@@ -215,7 +215,7 @@ public class HotkeyManagerTests
         Assert.Empty(_registrar.Registered);
 
         Assert.Empty(manager.Resume());
-        Assert.Equal(3, _registrar.Registered.Count);
+        Assert.Equal(4, _registrar.Registered.Count);
     }
 
     [Fact]
@@ -367,4 +367,33 @@ public class ShiftOnlyHotkeyTests
     [Fact]
     public void 설정_파일의_Shift만_조합은_기본값으로_바꾼다()
         => Assert.Equal("Ctrl+Alt+S", HotkeyMap.Normalize(new HotkeySettings { Snooze = "Shift+S" }).Snooze);
+}
+
+public class TaskCountdownHotkeyTests
+{
+    [Fact]
+    public void 할일_카운트다운_기본값은_Ctrl_Alt_K이고_중복은_거부한다()
+    {
+        var registrar = new FakeHotkeyRegistrar();
+        var settings = new HotkeySettings();
+        var manager = new HotkeyManager(registrar, () => settings, s => settings = s);
+
+        Assert.True(manager.SetWanted(HotkeyAction.TaskCountdown, true));
+
+        Assert.Equal(new[] { "Ctrl+Alt+K" }, registrar.Registered);
+        Assert.Equal(HotkeyAssignResult.Duplicate, manager.Assign(HotkeyAction.TaskCountdown, Gestures.Of("Ctrl+Alt+T")));
+        Assert.Equal(HotkeyAssignResult.Ok, manager.Assign(HotkeyAction.TaskCountdown, Gestures.Of("Ctrl+Shift+K")));
+        Assert.Equal("Ctrl+Shift+K", settings.TaskCountdown);
+        Assert.Equal(HotkeyAssignResult.Ok, manager.Reset(HotkeyAction.TaskCountdown));
+        Assert.Equal("Ctrl+Alt+K", settings.TaskCountdown);
+    }
+
+    [Fact]
+    public void 구버전_설정에서_K를_다른_항목이_쓰면_남는_기본값을_받는다()
+    {
+        var normalized = HotkeyMap.Normalize(new HotkeySettings { Snooze = "Ctrl+Alt+K" });
+
+        Assert.Equal("Ctrl+Alt+K", normalized.Snooze);
+        Assert.Equal("Ctrl+Alt+S", normalized.TaskCountdown);
+    }
 }

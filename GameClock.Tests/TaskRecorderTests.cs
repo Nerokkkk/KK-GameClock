@@ -1,0 +1,275 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+
+using GameClock.Core;
+using GameClock.Services;
+
+using Xunit;
+
+using static GameClock.Tests.HubHarness;
+using static GameClock.Tests.TaskCountdownTests;
+
+namespace GameClock.Tests;
+
+/// <summary>실제 계정에 닿지 않는 가짜 TickTick. 호출 순서를 기록하고 지정한 횟수만큼 실패한다.</summary>
+internal sealed class FakeTickTick : ITickTickClient
+{
+    public List<string> Calls { get; } = new();
+    public int CompleteFailures { get; set; }
+    public int FocusFailures { get; set; }
+
+    public Task<IReadOnlyList<TickTickTaskDto>> GetUndoneTasksAsync(DateTimeOffset from, DateTimeOffset to)
+        => Task.FromResult<IReadOnlyList<TickTickTaskDto>>(Array.Empty<TickTickTaskDto>());
+
+    public Task CheckAsync() => Task.CompletedTask;
+
+    public Task CompleteTaskAsync(string projectId, string taskId)
+    {
+        Calls.Add($"complete {projectId}/{taskId}");
+        return CompleteFailures-- > 0 ? Task.FromException(new TickTickException("연결 실패")) : Task.CompletedTask;
+    }
+
+    public Task CreateFocusAsync(string taskId, DateTime start, DateTime end)
+    {
+        Calls.Add($"focus {taskId} {start:HH:mm:ss}-{end:HH:mm:ss}");
+        return FocusFailures-- > 0 ? Task.FromException(new TickTickException("연결 실패")) : Task.CompletedTask;
+    }
+}
+
+/// <summary>정해 둔 답을 차례로 누르는 가짜 알림창. 보여준 문구를 기록한다.</summary>
+internal sealed class FakeStopDialogs : ITaskStopDialogs
+{
+    public TaskStopChoice Action { get; init; } = TaskStopChoice.Complete;
+    public FocusConfirm Confirm { get; init; } = FocusConfirm.Record;
+
+    /// <summary>수정 입력창에서 확인한 분. null이면 취소.</summary>
+    public int? Minutes { get; init; }
+
+    public List<string> Shown { get; } = new();
+
+    /// <summary>첫·두 번째 알림창을 열어 둔 동안 흐르는 일.</summary>
+    public Action? WhileFirstOpen { get; init; }
+    public Action? WhileSecondOpen { get; init; }
+
+    public void AskAction(Func<string> message, Action<TaskStopChoice> answer)
+    {
+        Shown.Add(message());
+        if (WhileFirstOpen is not null)
+        {
+            WhileFirstOpen();
+            Shown.Add(message());
+        }
+
+        answer(Action);
+    }
+
+    public void AskFocus(string message, Action<FocusConfirm> answer)
+    {
+        Shown.Add(message);
+        WhileSecondOpen?.Invoke();
+        answer(Confirm);
+    }
+
+    public void AskMinutes(string message, int minutes, Action<int?> answer)
+    {
+        Shown.Add($"입력 {minutes}");
+        answer(Minutes);
+    }
+}
+
+public class TaskStopTests
+{
+    private readonly FakeTickTick _client = new();
+
+    private static HubHarness Running(DateTime start, DateTime end, DateTime? stopAt = null)
+    {
+        var h = new HubHarness(start);
+        h.Hub.StartTask(TaskUntil(end));
+        if (stopAt is { } at) h.RunUntil(at);
+        return h;
+    }
+
+    private async Task<RecordReport?> Stop(HubHarness h, FakeStopDialogs dialogs)
+    {
+        Task<RecordReport?>? running = null;
+        var number = h.Hub.Session!.Number;
+        TaskStopFlow.Ask(dialogs, h.Hub.Session!, () => h.Now,
+            decision => running = new TaskRecorder(_client).StopAsync(h.Hub, number, decision));
+        return running is null ? null : await running;
+    }
+
+    [Fact]
+    public async Task 두_알림창에_총_집중시간을_보여준다()
+    {
+        var h = Running(At(14, 0), At(15, 0), At(15, 2, 5));
+        var dialogs = new FakeStopDialogs { Confirm = FocusConfirm.Cancel };
+
+        await Stop(h, dialogs);
+
+        Assert.Equal(2, dialogs.Shown.Count);
+        Assert.All(dialogs.Shown, message => Assert.Contains("총 집중시간 1:02:05", message));
+    }
+
+    [Fact]
+    public async Task 완료_처리_기록은_완료와_기록을_부른다()
+    {
+        var h = Running(At(14, 0), At(15, 0), At(14, 30));
+
+        var report = await Stop(h, new FakeStopDialogs());
+
+        Assert.Equal(new[] { "focus t1 14:00:00-14:30:00", "complete p1/t1" }, _client.Calls);
+        Assert.False(report!.HasFailure);
+        Assert.Null(h.Hub.Session);
+    }
+
+    [Fact]
+    public async Task 기록만은_기록만_부른다()
+    {
+        var h = Running(At(14, 0), At(15, 0), At(14, 30));
+
+        await Stop(h, new FakeStopDialogs { Action = TaskStopChoice.RecordOnly });
+
+        Assert.Equal(new[] { "focus t1 14:00:00-14:30:00" }, _client.Calls);
+    }
+
+    [Theory]
+    [InlineData(TaskStopChoice.Cancel, FocusConfirm.Record, null)]    // 첫 알림창 취소
+    [InlineData(TaskStopChoice.Complete, FocusConfirm.Cancel, null)]  // 두 번째 취소
+    [InlineData(TaskStopChoice.RecordOnly, FocusConfirm.Cancel, null)]
+    [InlineData(TaskStopChoice.Complete, FocusConfirm.Edit, null)]    // 수정 입력 취소
+    public async Task 어디서_취소해도_쓰지_않고_계속_센다(TaskStopChoice action, FocusConfirm confirm, int? minutes)
+    {
+        var h = Running(At(14, 0), At(15, 0), At(14, 30));
+
+        await Stop(h, new FakeStopDialogs { Action = action, Confirm = confirm, Minutes = minutes });
+
+        Assert.Empty(_client.Calls);
+        Assert.NotNull(h.Hub.Session);
+        Assert.Equal(At(15, 0), h.Hub.Countdown.State.Target);
+    }
+
+    [Fact]
+    public async Task 수정하면_끝은_정지_시각이고_시작은_수정한_분만큼_앞이다()
+    {
+        var h = Running(At(14, 0), At(15, 0), At(14, 30, 40));
+        var dialogs = new FakeStopDialogs { Confirm = FocusConfirm.Edit, Minutes = 45 };
+
+        await Stop(h, dialogs);
+
+        Assert.Equal("입력 30", dialogs.Shown[^1]);
+        Assert.Equal(new[] { "focus t1 13:45:40-14:30:40", "complete p1/t1" }, _client.Calls);
+        Assert.Null(h.Hub.Session);
+    }
+
+    [Fact]
+    public async Task 수정은_기록만에도_적용된다()
+    {
+        var h = Running(At(14, 0), At(15, 0), At(14, 30));
+
+        await Stop(h, new FakeStopDialogs
+        {
+            Action = TaskStopChoice.RecordOnly, Confirm = FocusConfirm.Edit, Minutes = 10,
+        });
+
+        Assert.Equal(new[] { "focus t1 14:20:00-14:30:00" }, _client.Calls);
+    }
+
+    [Fact]
+    public async Task 첫_알림창의_시간은_갱신되고_고른_순간이_정지_시각이다()
+    {
+        var h = Running(At(14, 0), At(15, 0), At(14, 30));
+        var dialogs = new FakeStopDialogs
+        {
+            Action = TaskStopChoice.RecordOnly,
+            WhileFirstOpen = () => h.RunUntil(At(14, 31)),
+            WhileSecondOpen = () => h.RunUntil(At(14, 40)),
+        };
+
+        await Stop(h, dialogs);
+
+        Assert.Contains("0:30:00", dialogs.Shown[0]);
+        Assert.Contains("0:31:00", dialogs.Shown[1]);
+        Assert.Contains("0:31:00", dialogs.Shown[2]);
+        Assert.Equal(new[] { "focus t1 14:00:00-14:31:00" }, _client.Calls);
+    }
+
+    [Fact]
+    public async Task 초과_시간도_기록에_포함한다()
+    {
+        var h = Running(At(14, 59), At(15, 0), At(15, 5));
+
+        await Stop(h, new FakeStopDialogs { Action = TaskStopChoice.RecordOnly });
+
+        Assert.Equal(new[] { "focus t1 14:59:00-15:05:00" }, _client.Calls);
+    }
+
+    [Fact]
+    public async Task 일분_미만이면_기록은_건너뛰고_완료만_한다()
+    {
+        var h = Running(At(14, 0), At(15, 0), At(14, 0, 30));
+        var dialogs = new FakeStopDialogs();
+
+        var report = await Stop(h, dialogs);
+
+        Assert.Equal(new[] { "complete p1/t1" }, _client.Calls);
+        Assert.Contains("1분 미만", report!.Message);
+        Assert.False(report.HasFailure);
+    }
+
+    [Fact]
+    public async Task 열두_시간을_넘으면_잘라_기록하고_알린다()
+    {
+        var h = Running(At(1, 0), At(2, 0));
+        h.JumpTo(At(1, 30));
+        h.JumpTo(At(14, 0));
+        var dialogs = new FakeStopDialogs { Action = TaskStopChoice.RecordOnly };
+
+        var report = await Stop(h, dialogs);
+
+        Assert.Equal(new[] { "focus t1 01:00:00-13:00:00" }, _client.Calls);
+        Assert.Contains("12시간", report!.Message);
+    }
+
+    [Fact]
+    public async Task 한_번_실패하면_다시_시도해_성공한다()
+    {
+        var h = Running(At(14, 0), At(15, 0), At(14, 30));
+        _client.FocusFailures = 1;
+        _client.CompleteFailures = 1;
+
+        var report = await Stop(h, new FakeStopDialogs());
+
+        Assert.Equal(4, _client.Calls.Count);
+        Assert.False(report!.HasFailure);
+    }
+
+    [Fact]
+    public async Task 두_번_실패하면_알리고_로그를_남기며_정지는_된다()
+    {
+        var h = Running(At(14, 0), At(15, 0), At(14, 30));
+        _client.FocusFailures = 2;
+
+        var report = await Stop(h, new FakeStopDialogs());
+
+        Assert.Equal(3, _client.Calls.Count); // 기록 2번 + 완료 1번
+        Assert.True(report!.HasFailure);
+        Assert.Contains("기록 실패", report.Message);
+        Assert.Null(h.Hub.Session);
+        Assert.Null(h.Hub.Countdown.Identity);
+        Assert.Contains("연결 실패", File.ReadAllText(TestSetup.LogPath));
+    }
+
+    [Fact]
+    public async Task 완료_처리가_실패하면_알린다()
+    {
+        var h = Running(At(14, 0), At(15, 0), At(14, 30));
+        _client.CompleteFailures = 2;
+
+        var report = await Stop(h, new FakeStopDialogs());
+
+        Assert.True(report!.HasFailure);
+        Assert.Contains("완료 처리 실패", report.Message);
+    }
+}

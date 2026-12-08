@@ -92,6 +92,9 @@ public sealed class CountdownRunner
 
     public SnoozeResult TrySnooze() => _scheduler.TrySnooze();
 
+    /// <summary>0초를 보지 못하고 지나친 회차를 초과 표시로 잇는다. 효과음은 내지 않는다.</summary>
+    public void Overrun(DateTime finishedAt) => FinishedAt = finishedAt;
+
     private void Finish()
     {
         FinishedAt = _finishing ?? _clock();
