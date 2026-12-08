@@ -41,6 +41,8 @@ public partial class ChoiceWindow : Window
         }
 
         _default = buttons[defaultIndex];
+        // X는 Esc와 같은 '아니오/취소' 쪽이다.
+        BtnClose.Click += (_, _) => Choose(escapeIndex);
     }
 
     /// <summary>고른 항목의 순번. 창이 닫힌 뒤에 알린다.</summary>

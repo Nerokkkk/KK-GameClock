@@ -195,6 +195,8 @@
         <Border Grid.Row="1" BorderBrush="#DDD" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,10,0,0">
             <DockPanel LastChildFill="False">
                 <CheckBox x:Name="ChkAutostart" DockPanel.Dock="Left" Content="윈도우 부팅 시 자동 실행" VerticalAlignment="Center" Click="OnAutostartClick" />
+                <CheckBox x:Name="ChkShowAlways" DockPanel.Dock="Left" Content="평상시에도 시계 표시(게임이 아닐 때 바탕화면/일반 창 위)"
+                          Margin="20,0,0,0" VerticalAlignment="Center" Click="OnShowAlwaysClick" />
                 <Button DockPanel.Dock="Right" Content="닫기" Padding="20,4" Click="OnCloseClick" />
             </DockPanel>
         </Border>

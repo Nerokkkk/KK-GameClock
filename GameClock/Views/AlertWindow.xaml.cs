@@ -11,6 +11,7 @@ namespace GameClock.Views;
 
 /// <summary>
 /// 포커스를 뺏지 않고 클릭이 통과하는 알림창. 화면 위쪽 가운데에 뜬다.
+/// 오른쪽 위의 X만 클릭을 받아야 하므로 X는 따로 띄우는 작은 창(AlertCloseWindow)이다.
 /// 유지 시간이 있으면 스스로 닫히고, 없으면(null) 닫으라고 할 때까지 남는다.
 /// </summary>
 public partial class AlertWindow : Window
@@ -67,10 +68,14 @@ public partial class AlertWindow : Window
 
         var dpi = VisualTreeHelper.GetDpi(this);
         var width = (int)Math.Ceiling(ActualWidth * dpi.DpiScaleX);
+        var left = monitor.Left + (monitor.Width - width) / 2;
         // 기본값 12%는 상단에 둔 시계와 겹치지 않는 자리다.
-        NativeMethods.MoveWindow(Handle, monitor.Left + (monitor.Width - width) / 2, monitor.Top + monitor.Height * topPercent / 100);
+        var top = monitor.Top + monitor.Height * topPercent / 100;
+        NativeMethods.MoveWindow(Handle, left, top);
         Opacity = 1;
         NativeMethods.BringToTopmost(Handle);
+        // 주인 창이 닫히면(시간 만료, 교체) X도 함께 닫힌다.
+        new AlertCloseWindow { Owner = this }.ShowAt(left + width, top, dpi.DpiScaleX);
         _closeTimer?.Start();
         _blinkTimer?.Start();
     }

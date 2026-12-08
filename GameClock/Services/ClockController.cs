@@ -104,35 +104,23 @@ public sealed class ClockController
 
         if (_previewExe is not null)
         {
-            var preview = FindProfile(_previewExe);
+            var preview = ClockSelection.Find(_config.Current, _previewExe);
             if (preview is null) _overlay.HideOverlay();
             else _overlay.Present(preview, _previewMonitor ?? NativeMethods.GetPrimaryMonitor(), _schedule.Look);
             return;
         }
 
         // 종료 임박 구간은 맨 앞 창과 무관하게 보여준다. 평소에 숨겨 두었어도 표시가 시작되면 다시 보인다.
-        if (_schedule.Look is { } look && !_visibility.IsHidden)
-        {
-            var game = _foreground is null ? null : FindProfile(_foreground.ExeName);
-            var basis = game ?? _config.Current.DefaultProfile;
-            _overlay.Present(At(basis, look.Position), ActiveMonitor, look);
-            return;
-        }
-
-        if (_visibility.IsHidden || _foreground is null)
-        {
-            _overlay.HideOverlay();
-            return;
-        }
-
-        var profile = FindProfile(_foreground.ExeName);
+        var look = _schedule.Look;
+        var profile = ClockSelection.Choose(
+            _config.Current, _foreground?.ExeName, _visibility.IsHidden, look is not null);
         if (profile is null)
         {
             _overlay.HideOverlay();
             return;
         }
 
-        _overlay.Present(profile, NativeMethods.GetMonitorOfWindow(_foreground.Hwnd));
+        _overlay.Present(At(profile, look?.Position), ActiveMonitor, look);
     }
 
     private void PresentSchedulePreview()
@@ -152,13 +140,6 @@ public sealed class ClockController
     private static GameProfile At(GameProfile profile, OverlayPosition? position) => position is null
         ? profile
         : profile with { Anchor = position.Anchor, OffsetX = position.OffsetX, OffsetY = position.OffsetY };
-
-    private GameProfile? FindProfile(string exeName)
-    {
-        var normalized = ProfileNormalizer.NormalizeExe(exeName);
-        if (normalized.Length == 0) return _config.Current.DefaultProfile;
-        return _config.Current.Games.FirstOrDefault(g => g.ExeName == normalized);
-    }
 
     private void OnPositionDragged(Anchor anchor, int offsetX, int offsetY, PxRect monitor)
     {
