@@ -17,10 +17,12 @@ public sealed record HubTargets(DateTime? Shutdown, DateTime? Countdown);
 /// 종료 예약과 카운트다운이 화면·단축키를 함께 쓰는 규칙. UI를 모른다.
 /// 원칙: 종료 예약의 강조 또는 초 카운트다운이 시작되면 종료가 우선하며, 화면에 나온 카운트다운은 끝낸다.
 /// </summary>
-public sealed class ScheduleHub
+public sealed partial class ScheduleHub
 {
     private readonly Func<DateTime> _clock;
     private readonly Func<ShutdownSettings> _shutdownSettings;
+    private readonly Func<ShutdownSettings> _savedCountdown;
+    private readonly Action _disableCountdown;
 
     public ScheduleHub(
         Func<DateTime> clock,
@@ -32,8 +34,10 @@ public sealed class ScheduleHub
     {
         _clock = clock;
         _shutdownSettings = shutdownSettings;
+        _savedCountdown = countdownSettings;
+        _disableCountdown = disableCountdown;
         Shutdown = new ShutdownScheduler(clock, shutdownSettings, selectExecutor, disableShutdown);
-        Countdown = new CountdownRunner(clock, countdownSettings, disableCountdown);
+        Countdown = new CountdownRunner(clock, EffectiveCountdown, DisableEffectiveCountdown);
 
         // 곧 끝낼 카운트다운은 알림과 소리도 내지 않는다.
         Countdown.AlertRaised += alert => { if (!ShouldPreempt) CountdownAlert?.Invoke(alert); };
@@ -65,13 +69,13 @@ public sealed class ScheduleHub
     public bool IsShutdownInProgress
         => IsShutdownCancellable && ShutdownDisplay.IsInProgress(Shutdown.State, _shutdownSettings());
 
-    public CancelPromptKind CancelPrompt => Core.CancelPrompt.Decide(IsShutdownInProgress, Countdown.IsInProgress);
+    public CancelPromptKind CancelPrompt => Core.CancelPrompt.Decide(IsShutdownInProgress, Countdown.IsInProgress || Session is not null);
 
     public HubTargets Targets => new(Shutdown.State.Target, Countdown.Identity);
 
     /// <summary>미루기·취소 단축키를 점유할지: 취소할 수 있는 것이 있을 때만.</summary>
     public bool WantsHotkeys
-        => (Shutdown.State.Target is not null && IsShutdownCancellable) || Countdown.Identity is not null;
+        => (Shutdown.State.Target is not null && IsShutdownCancellable) || Countdown.Identity is not null || Session is not null;
 
     public bool IsUnchanged(CancelPromptKind kind, HubTargets asked)
     {
@@ -102,6 +106,7 @@ public sealed class ScheduleHub
         PreemptIfNeeded();
         Countdown.Tick();
         PreemptIfNeeded();
+        FollowTask();
     }
 
     /// <summary>강조 시점 전에는 종료 예약의 남은 시간 표시가 있어도 카운트다운을 보여준다.</summary>
@@ -124,7 +129,7 @@ public sealed class ScheduleHub
         return SnoozeSelection.Choose(shutdown, countdown) switch
         {
             SnoozeTarget.Shutdown => new HubSnooze(SnoozeTarget.Shutdown, Shutdown.TrySnooze()),
-            SnoozeTarget.Countdown => new HubSnooze(SnoozeTarget.Countdown, Countdown.TrySnooze()),
+            SnoozeTarget.Countdown => new HubSnooze(SnoozeTarget.Countdown, SnoozeCountdown()),
             SnoozeTarget.TooEarly => new HubSnooze(SnoozeTarget.TooEarly, SnoozeResult.TooEarly),
             _ => new HubSnooze(SnoozeTarget.None, Shutdown.State.Target is not null && !IsShutdownCancellable
                 ? SnoozeResult.NotAllowed
@@ -137,6 +142,11 @@ public sealed class ScheduleHub
 
     private void PreemptIfNeeded()
     {
-        if (ShouldPreempt && Countdown.Stop()) CountdownPreempted?.Invoke();
+        if (!ShouldPreempt || !Countdown.Stop()) return;
+
+        var ended = Session;
+        Session = null;
+        CountdownPreempted?.Invoke();
+        if (ended is not null) TaskPreempted?.Invoke(ended);
     }
 }

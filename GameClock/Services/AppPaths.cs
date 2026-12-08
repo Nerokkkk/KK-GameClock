@@ -12,6 +12,7 @@ public sealed record AppPaths(string DataDirectory, bool IsSandbox)
 
     public string ConfigPath => Path.Combine(DataDirectory, "config.json");
     public string LogPath => Path.Combine(DataDirectory, "error.log");
+    public string TickTickTokenPath => Path.Combine(DataDirectory, TickTickTokenStore.FileName);
 
     public static AppPaths Resolve(string? overrideDirectory, string appData)
         => string.IsNullOrWhiteSpace(overrideDirectory)

@@ -20,13 +20,18 @@ public sealed partial class ShutdownCoordinator : IDisposable
     private readonly ScheduleHub _hub;
     private readonly AlertSoundPlayer _sound = AlertSoundPlayer.CreateReal();
     private readonly HotkeyManager _hotkeys;
+    private readonly ITickTickClient _tickTick;
+    private readonly TaskRecorder _recorder;
     private readonly DispatcherTimer _timer;
     private bool _areHotkeysWanted;
 
     public ShutdownCoordinator(
-        ConfigService config, ClockController controller, TrayIconService tray, AppPaths paths, HotkeyManager hotkeys)
+        ConfigService config, ClockController controller, TrayIconService tray, AppPaths paths, HotkeyManager hotkeys,
+        ITickTickClient tickTick)
     {
         _hotkeys = hotkeys;
+        _tickTick = tickTick;
+        _recorder = new TaskRecorder(tickTick);
         _config = config;
         _controller = controller;
         _tray = tray;
@@ -70,6 +75,13 @@ public sealed partial class ShutdownCoordinator : IDisposable
 
     public void StopCountdown()
     {
+        // 할일 카운트다운은 기록할지 먼저 묻는다.
+        if (_hub.Session is not null)
+        {
+            AskTaskStop();
+            return;
+        }
+
         var isDone = _hub.Countdown.Stop();
         if (isDone) CloseCountdownAlert();
         Publish();
@@ -79,7 +91,7 @@ public sealed partial class ShutdownCoordinator : IDisposable
     /// <summary>카운트다운 설정을 새로 저장했을 때: 지난 초과 표시를 지우고 바로 반영한다.</summary>
     public void ResetCountdown()
     {
-        _hub.Countdown.Reset();
+        _hub.ResetCountdown();
         CloseCountdownAlert();
         Update();
     }
@@ -88,7 +100,7 @@ public sealed partial class ShutdownCoordinator : IDisposable
 
     public void SnoozeCountdown()
     {
-        if (!_hub.Countdown.IsOvertime) ReportCountdownSnooze(_hub.Countdown.TrySnooze());
+        if (!_hub.Countdown.IsOvertime) ReportCountdownSnooze(_hub.SnoozeCountdown());
     }
 
     /// <summary>2분 5초짜리 드라이런 연습. 실제 종료 예약이 가까우면 false.</summary>
@@ -109,6 +121,7 @@ public sealed partial class ShutdownCoordinator : IDisposable
         CloseCountdownAlert();
         CloseFinishAlert();
         _prompt?.Close();
+        CloseTaskWindows();
     }
 
     private void Subscribe()
@@ -121,6 +134,8 @@ public sealed partial class ShutdownCoordinator : IDisposable
         _hub.CountdownFinalSecond += _ => PlayFinalSecond(_config.Current.Countdown);
         _hub.CountdownFinished += OnCountdownFinished;
         _hub.CountdownPreempted += OnCountdownPreempted;
+        _hub.TaskFinished += OnTaskFinished;
+        _hub.TaskPreempted += OnTaskPreempted;
         _tray.CancelShutdownRequested += Cancel;
         _tray.SnoozeShutdownRequested += Snooze;
         _tray.StopCountdownRequested += StopCountdown;
@@ -132,6 +147,7 @@ public sealed partial class ShutdownCoordinator : IDisposable
     {
         if (action == HotkeyAction.Snooze) SnoozeShared();
         else if (action == HotkeyAction.Cancel) AskCancel();
+        else if (action == HotkeyAction.TaskCountdown) OpenTaskPicker();
     }
 
     // 공용 미루기 단축키: 남은 시간이 5분 미만인 쪽에 적용한다(둘 다면 종료 예약).
@@ -196,6 +212,7 @@ public sealed partial class ShutdownCoordinator : IDisposable
         SetHotkeys(_hub.WantsHotkeys);
         SyncFinishAlert();
         CloseStalePrompt();
+        CloseStaleStopDialog();
     }
 
     // 취소할 것이 있을 때만 단축키를 점유한다.

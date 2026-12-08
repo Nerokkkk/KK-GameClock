@@ -6,7 +6,7 @@ using GameClock.Models;
 namespace GameClock.Core;
 
 /// <summary>단축키로 하는 일. 종료 예약과 카운트다운이 함께 쓴다.</summary>
-public enum HotkeyAction { ToggleClock, Snooze, Cancel }
+public enum HotkeyAction { ToggleClock, Snooze, Cancel, TaskCountdown }
 
 /// <summary>설정 문자열과 항목 사이의 변환 (순수 함수).</summary>
 public static class HotkeyMap
@@ -15,14 +15,16 @@ public static class HotkeyMap
     {
         HotkeyAction.ToggleClock => settings.ToggleClock,
         HotkeyAction.Snooze => settings.Snooze,
-        _ => settings.Cancel,
+        HotkeyAction.Cancel => settings.Cancel,
+        _ => settings.TaskCountdown,
     };
 
     public static HotkeySettings With(HotkeySettings settings, HotkeyAction action, string value) => action switch
     {
         HotkeyAction.ToggleClock => settings with { ToggleClock = value },
         HotkeyAction.Snooze => settings with { Snooze = value },
-        _ => settings with { Cancel = value },
+        HotkeyAction.Cancel => settings with { Cancel = value },
+        _ => settings with { TaskCountdown = value },
     };
 
     public static HotkeyGesture GestureOf(HotkeySettings settings, HotkeyAction action)

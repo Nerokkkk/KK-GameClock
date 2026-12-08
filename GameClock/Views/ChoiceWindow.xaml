@@ -6,7 +6,8 @@
         ResizeMode="NoResize" SizeToContent="WidthAndHeight" Title="GameClock 확인">
     <Border Padding="32,22" CornerRadius="12" Background="#F2111827" BorderBrush="#FFF59E0B" BorderThickness="3">
         <StackPanel>
-            <TextBlock x:Name="TxtMessage" FontSize="22" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" />
+            <TextBlock x:Name="TxtMessage" FontSize="22" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center"
+                       TextAlignment="Center" TextWrapping="Wrap" MaxWidth="520" />
             <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0" />
         </StackPanel>
     </Border>

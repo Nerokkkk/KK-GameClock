@@ -168,6 +168,8 @@ public partial class ScheduleTab : UserControl
             messages.Add("부팅 시 자동 실행이 꺼져 있어, 앱이 켜져 있지 않으면 종료되지 않습니다.");
         if (settings.IsEnabled && settings.Volume == 0)
             messages.Add("효과음이 음소거 상태입니다.");
+        if (_isCountdown && _coordinator?.HasTaskCountdown == true)
+            messages.Add("TickTick 할일 카운트다운이 진행 중이라 정지한 뒤에 적용됩니다.");
         return string.Join(" ", messages);
     }
 

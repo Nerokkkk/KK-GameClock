@@ -23,6 +23,7 @@ public partial class HotkeyTab : UserControl
         (HotkeyAction.ToggleClock, "시계 숨기기/보이기"),
         (HotkeyAction.Snooze, "미루기(공용)"),
         (HotkeyAction.Cancel, "취소/정지(공용)"),
+        (HotkeyAction.TaskCountdown, "TickTick 할일 카운트다운"),
     };
 
     private readonly Dictionary<HotkeyAction, TextBlock> _keys = new();
@@ -77,7 +78,7 @@ public partial class HotkeyTab : UserControl
             if (_hotkeys is not null) Report(action, _hotkeys.Reset(action), failed);
         };
 
-        row.Children.Add(new TextBlock { Text = label, Width = 150, VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(new TextBlock { Text = label, Width = 170, VerticalAlignment = VerticalAlignment.Center });
         row.Children.Add(key);
         row.Children.Add(assign);
         row.Children.Add(reset);
