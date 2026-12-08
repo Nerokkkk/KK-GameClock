@@ -13,7 +13,7 @@ namespace GameClock.Services;
 public sealed record TaskSession(
     int Number, TimedTask Task, DateTime StartedAt, DateTime Due, bool IsArmed = true, bool IsAsked = false);
 
-public enum TaskStartCheck { Ready, NeedsConfirm, Expired }
+public enum TaskStartCheck { Ready, NeedsConfirm, Expired, ShutdownDominant }
 
 // 할일 카운트다운은 카운트다운 탭 설정 위에 목표 시각만 덮어쓴다. 저장값은 바꾸지 않는다.
 public sealed partial class ScheduleHub
@@ -30,16 +30,21 @@ public sealed partial class ScheduleHub
 
     public TaskStartCheck CheckTaskStart(TimedTask task)
     {
+        if (IsShutdownDominant) return TaskStartCheck.ShutdownDominant;
         if (task.End <= _clock()) return TaskStartCheck.Expired;
 
         return Session is not null || Countdown.Identity is not null ? TaskStartCheck.NeedsConfirm : TaskStartCheck.Ready;
     }
 
     /// <summary>저장된 카운트다운은 바꾼다(한 번만·타이머는 꺼지고 매일 반복은 남는다).</summary>
-    /// <returns>끝 시각이 지났거나 다른 할일이 진행 중이면 false.</returns>
+    /// <returns>끝 시각이 지났거나, 다른 할일이 진행 중이거나, 종료 예약이 우선하는 구간이면 false.</returns>
     public bool StartTask(TimedTask task)
     {
         if (Session is not null || task.End <= _clock()) return false;
+
+        // 시작하자마자 밀려나 0초짜리 정지 알림이 뜨지 않게, 지금 시각으로 갱신한 뒤 거부한다.
+        Tick();
+        if (IsShutdownDominant) return false;
 
         Countdown.Stop();
         Countdown.Tick();

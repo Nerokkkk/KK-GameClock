@@ -242,3 +242,43 @@ public class TaskCountdownTests
         Assert.False(h.Hub.Countdown.IsShowing);
     }
 }
+
+/// <summary>종료 예약이 우선하는 구간에는 할일 카운트다운을 시작하지 않는다.</summary>
+public class TaskStartDuringShutdownTests
+{
+    private static HubHarness At2326(CountdownSettings? saved = null)
+        => new(At(23, 26), ShutdownAt("23:30") with { EmphasisMinutes = 5 }, saved);
+
+    [Fact]
+    public void 시작을_거부하고_정지_알림을_내지_않는다()
+    {
+        var saved = new CountdownSettings { IsEnabled = true, Mode = ShutdownMode.Timer, TargetAt = At(23, 59) };
+        var h = At2326(saved);
+        var preempted = 0;
+        h.Hub.TaskPreempted += _ => preempted++;
+        var before = h.Countdown;
+
+        var task = TaskCountdownTests.TaskUntil(At(23, 29));
+        Assert.Equal(TaskStartCheck.ShutdownDominant, h.Hub.CheckTaskStart(task));
+        Assert.False(h.Hub.StartTask(task));
+        h.RunUntil(At(23, 27));
+
+        Assert.Null(h.Hub.Session);
+        Assert.Equal(0, preempted);
+        Assert.Equal(before, h.Countdown); // 거부하면 저장된 카운트다운도 건드리지 않는다
+    }
+
+    // 타이머가 돌기 직전에 우선 구간에 들어선 경우.
+    [Fact]
+    public void 방금_우선_구간에_들어섰어도_거부한다()
+    {
+        var h = new HubHarness(At(23, 24, 59), ShutdownAt("23:30") with { EmphasisMinutes = 5 });
+        var preempted = 0;
+        h.Hub.TaskPreempted += _ => preempted++;
+
+        h.Now = At(23, 25);
+
+        Assert.False(h.Hub.StartTask(TaskCountdownTests.TaskUntil(At(23, 29))));
+        Assert.Equal(0, preempted);
+    }
+}

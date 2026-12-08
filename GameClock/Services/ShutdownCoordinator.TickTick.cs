@@ -10,6 +10,8 @@ namespace GameClock.Services;
 // TickTick 할일 카운트다운: 선택창, 교체 확인, 정지 알림, 기록.
 public sealed partial class ShutdownCoordinator
 {
+    private const string ShutdownBusyMessage = "종료 예약이 진행 중이라 시작할 수 없습니다";
+
     private TickTickPickerWindow? _picker;
     private ChoiceWindow? _replacePrompt;
     private TaskStopDialogs? _stopDialogs;
@@ -22,6 +24,12 @@ public sealed partial class ShutdownCoordinator
 
     private void OpenTaskPicker()
     {
+        if (_hub.IsShutdownDominant)
+        {
+            Notice(ShutdownBusyMessage);
+            return;
+        }
+
         if (_picker is not null)
         {
             _picker.Activate();
@@ -43,6 +51,7 @@ public sealed partial class ShutdownCoordinator
 
     private void RequestTaskStart(TimedTask task)
     {
+        // 선택창이나 확인창이 열린 사이에 우선 구간이 됐을 수 있으므로 시작하기 전에 다시 본다.
         if (_hub.CheckTaskStart(task) != TaskStartCheck.NeedsConfirm)
         {
             StartTaskCountdown(task);
@@ -69,14 +78,14 @@ public sealed partial class ShutdownCoordinator
         CloseCountdownAlert(); // 시작하면서 뜨는 사전 알림을 닫지 않도록 먼저 닫는다.
         if (!_hub.StartTask(task))
         {
-            Notice("이미 끝 시각이 지났습니다.");
+            Notice(_hub.CheckTaskStart(task) == TaskStartCheck.ShutdownDominant
+                ? ShutdownBusyMessage
+                : "이미 끝 시각이 지났습니다.");
             return;
         }
 
         Publish();
-        // 시작하자마자 종료 예약에 밀려났으면 그 안내만 남긴다.
-        if (_hub.Session is not null)
-            _tray.ShowBalloon($"'{task.Title}' 카운트다운을 시작했습니다. {task.End:HH:mm}에 끝납니다.");
+        _tray.ShowBalloon($"'{task.Title}' 카운트다운을 시작했습니다. {task.End:HH:mm}에 끝납니다.");
     }
 
     /// <param name="then">할일 카운트다운을 정지한 뒤에 할 일.</param>
