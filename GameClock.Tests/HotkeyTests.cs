@@ -331,3 +331,40 @@ public class ClockVisibilityTests
         Assert.False(visibility.WithWarning(true).IsHidden);
     }
 }
+
+/// <summary>Shift만 붙인 조합을 전역으로 등록하면 모든 프로그램의 대문자 입력을 가로챈다.</summary>
+public class ShiftOnlyHotkeyTests
+{
+    [Theory]
+    [InlineData("Shift+A")]
+    [InlineData("Shift+1")]
+    [InlineData("Shift+F5")]
+    public void Shift만_붙인_문자열은_거부한다(string input)
+        => Assert.False(HotkeyGesture.TryParse(input, out _));
+
+    [Theory]
+    [InlineData("Ctrl+Shift+A")]
+    [InlineData("Alt+Shift+A")]
+    [InlineData("Win+Shift+A")]
+    public void Ctrl_Alt_Win이_함께면_Shift를_허용한다(string input)
+        => Assert.True(HotkeyGesture.TryParse(input, out _));
+
+    [Fact]
+    public void Shift만_누른_지정은_거부하고_이전_키를_유지한다()
+    {
+        var registrar = new FakeHotkeyRegistrar();
+        var settings = new HotkeySettings();
+        var manager = new HotkeyManager(registrar, () => settings, s => settings = s);
+        manager.SetWanted(HotkeyAction.Snooze, true);
+
+        var result = manager.Assign(HotkeyAction.Snooze, new HotkeyGesture(ModifierKeys.Shift, Key.A));
+
+        Assert.Equal(HotkeyAssignResult.NoModifier, result);
+        Assert.Equal("Ctrl+Alt+S", settings.Snooze);
+        Assert.Equal(new[] { "Ctrl+Alt+S" }, registrar.Registered);
+    }
+
+    [Fact]
+    public void 설정_파일의_Shift만_조합은_기본값으로_바꾼다()
+        => Assert.Equal("Ctrl+Alt+S", HotkeyMap.Normalize(new HotkeySettings { Snooze = "Shift+S" }).Snooze);
+}

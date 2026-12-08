@@ -132,7 +132,7 @@ public partial class HotkeyTab : UserControl
         TxtMessage.Text = result switch
         {
             HotkeyAssignResult.Ok => $"{NameOf(action)}: {_hotkeys!.GestureOf(action)}(으)로 지정했습니다.",
-            HotkeyAssignResult.NoModifier => "Ctrl·Alt·Shift·Win 중 하나를 함께 눌러야 합니다. 이전 키를 유지합니다.",
+            HotkeyAssignResult.NoModifier => "Ctrl·Alt·Win 중 하나를 함께 눌러야 합니다(Shift만으로는 안 됩니다). 이전 키를 유지합니다.",
             HotkeyAssignResult.Duplicate => "다른 항목에서 이미 쓰는 조합입니다. 이전 키를 유지합니다.",
             _ => "다른 프로그램이 사용 중입니다. 이전 키를 유지합니다.",
         };

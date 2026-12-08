@@ -5,7 +5,7 @@ using System.Windows.Input;
 
 namespace GameClock.Core;
 
-/// <summary>전역 단축키 조합 하나. 수식키가 반드시 있어야 한다.</summary>
+/// <summary>전역 단축키 조합 하나. Ctrl·Alt·Win 중 하나 이상이 반드시 있어야 한다.</summary>
 public readonly record struct HotkeyGesture(ModifierKeys Modifiers, Key Key)
 {
     // 표시 순서도 이 순서를 따른다.
@@ -20,7 +20,10 @@ public readonly record struct HotkeyGesture(ModifierKeys Modifiers, Key Key)
         Key.LWin, Key.RWin, Key.System, Key.ImeProcessed, Key.DeadCharProcessed,
     };
 
-    public bool IsValid => Modifiers != ModifierKeys.None && IsUsableKey(Key);
+    // Shift만 붙인 조합은 모든 프로그램의 대문자·기호 입력을 가로채므로 인정하지 않는다.
+    private const ModifierKeys RequiredModifiers = ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows;
+
+    public bool IsValid => (Modifiers & RequiredModifiers) != 0 && IsUsableKey(Key);
 
     public static bool IsUsableKey(Key key) => !UnusableKeys.Contains(key);
 
@@ -32,7 +35,7 @@ public readonly record struct HotkeyGesture(ModifierKeys Modifiers, Key Key)
         return string.Join('+', names.Append(key));
     }
 
-    /// <summary>수식키 1개 이상 + 일반 키 1개인 문자열만 받아들인다.</summary>
+    /// <summary>Ctrl·Alt·Win 중 하나 이상 + 일반 키 1개인 문자열만 받아들인다.</summary>
     public static bool TryParse(string? text, out HotkeyGesture gesture)
     {
         gesture = default;

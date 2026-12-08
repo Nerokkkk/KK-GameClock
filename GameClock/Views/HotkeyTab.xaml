@@ -10,6 +10,6 @@
         </GroupBox>
         <TextBlock x:Name="TxtMessage" Foreground="#B45309" TextWrapping="Wrap" Margin="0,8,0,0" />
         <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,8,0,0"
-                   Text="[지정]을 누른 뒤 Ctrl·Alt·Shift·Win과 함께 원하는 키를 누릅니다(Esc는 그만두기). 미루기·취소 단축키는 예약이 있을 때만 동작합니다." />
+                   Text="[지정]을 누른 뒤 Ctrl·Alt·Win 중 하나(필요하면 Shift 추가)와 함께 원하는 키를 누릅니다(Esc는 그만두기). 미루기·취소 단축키는 예약이 있을 때만 동작합니다." />
     </StackPanel>
 </UserControl>
