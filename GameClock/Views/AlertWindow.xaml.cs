@@ -15,6 +15,7 @@ namespace GameClock.Views;
 /// </summary>
 public partial class AlertWindow : Window
 {
+    private const int FinishAlertSeconds = 3;
     private static readonly TimeSpan BlinkInterval = TimeSpan.FromMilliseconds(500);
 
     private readonly DispatcherTimer? _closeTimer;
@@ -48,6 +49,10 @@ public partial class AlertWindow : Window
             _blinkTimer?.Stop();
         };
     }
+
+    /// <summary>카운트다운 0초 알림: 깜박이다가 3초 뒤에 닫힌다. 초과 시간은 시계 자리가 계속 보여준다.</summary>
+    public static AlertWindow ForCountdownFinish(string hint)
+        => new("시간이 됐습니다", hint, FinishAlertSeconds, isBlinking: true);
 
     private IntPtr Handle => new WindowInteropHelper(this).EnsureHandle();
 

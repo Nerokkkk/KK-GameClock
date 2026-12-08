@@ -37,7 +37,7 @@ public class ChoiceWindowTests
         return chosen;
     }
 
-    private static void RunSta(Action action)
+    internal static void RunSta(Action action)
     {
         ExceptionDispatchInfo? failure = null;
         var thread = new Thread(() =>

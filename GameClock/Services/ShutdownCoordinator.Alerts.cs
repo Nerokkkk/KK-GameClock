@@ -8,7 +8,6 @@ namespace GameClock.Services;
 public sealed partial class ShutdownCoordinator
 {
     private const int CountdownAlertTopPercent = 28;
-    private const string FinishMessage = "시간이 됐습니다";
     private const string PreemptMessage = "종료 예약이 실행되어 기존 카운트다운을 종료합니다.";
 
     private AlertWindow? _alert;
@@ -36,11 +35,14 @@ public sealed partial class ShutdownCoordinator
         PlayAlert(settings, alert.Kind);
     }
 
-    // 종료 효과음은 0초에 한 번만. 깜빡이는 알림창은 SyncFinishAlert가 정지할 때까지 유지한다.
+    // 종료 효과음과 깜박이는 알림창은 0초에 한 번만.
     private void OnCountdownFinished()
     {
         var settings = _config.Current.Countdown;
         CloseCountdownAlert();
+        CloseFinishAlert();
+        _finishAlert = AlertWindow.ForCountdownFinish($"{_config.Current.Hotkeys.Cancel} 정지");
+        _finishAlert.ShowOn(_controller.ActiveMonitor, CountdownAlertTopPercent);
         _sound.Play(settings.FinishSound, settings.Volume);
     }
 
@@ -50,18 +52,10 @@ public sealed partial class ShutdownCoordinator
         ShowCountdownAlert(PreemptMessage, "", _config.Current.Shutdown.AlertSeconds);
     }
 
+    // 알림이 닫히기 전에 정지했으면 함께 닫는다.
     private void SyncFinishAlert()
     {
-        if (!_hub.Countdown.IsOvertime)
-        {
-            CloseFinishAlert();
-            return;
-        }
-
-        if (_finishAlert is not null) return;
-
-        _finishAlert = new AlertWindow(FinishMessage, $"{_config.Current.Hotkeys.Cancel} 정지", seconds: null, isBlinking: true);
-        _finishAlert.ShowOn(_controller.ActiveMonitor, CountdownAlertTopPercent);
+        if (!_hub.Countdown.IsOvertime) CloseFinishAlert();
     }
 
     // 10초 알림의 소리는 매초 효과음(PlayFinalSecond)이 대신한다.
