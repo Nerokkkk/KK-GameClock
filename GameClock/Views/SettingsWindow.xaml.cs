@@ -81,6 +81,7 @@ public partial class SettingsWindow : Window
     {
         // IsChecked를 코드로 바꿔도 Click 이벤트는 다시 발생하지 않는다.
         ChkAutostart.IsChecked = _config.Current.Autostart;
+        ChkShowAlways.IsChecked = _config.Current.ShowClockAlways;
     }
 
     /// <summary>이 창이 직접 일으키는 설정 변경. 변경 알림으로 화면 전체가 다시 로드되지 않게 막는다.</summary>
@@ -111,7 +112,7 @@ public partial class SettingsWindow : Window
 
             GameList.ItemsSource = items;
             CmbCopyFrom.ItemsSource = items;
-            ChkAutostart.IsChecked = _config.Current.Autostart;
+            SyncGlobalCheckBoxes();
 
             var target = Find(selectExe) ?? games.FirstOrDefault() ?? _config.Current.DefaultProfile;
             _selectedExe = target.ExeName;
@@ -146,7 +147,7 @@ public partial class SettingsWindow : Window
     private void LoadFields(GameProfile p)
     {
         TxtName.Text = p.Name;
-        TxtExe.Text = p.ExeName == DefaultKey ? "(종료 임박 시 게임이 아닌 화면에서 사용)" : p.ExeName;
+        TxtExe.Text = p.ExeName == DefaultKey ? "(게임이 아닌 화면에서 사용: 종료 임박 시, 평상시 표시)" : p.ExeName;
 
         var fonts = (List<string>)CmbFont.ItemsSource;
         if (!fonts.Contains(p.FontFamily)) CmbFont.ItemsSource = fonts.Prepend(p.FontFamily).ToList();
@@ -273,6 +274,9 @@ public partial class SettingsWindow : Window
         ChkAutostart.IsChecked = !requested;
         MessageBox.Show(this, "자동 실행 설정을 변경하지 못했습니다.", "GameClock", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
+
+    private void OnShowAlwaysClick(object sender, RoutedEventArgs e)
+        => UpdateConfig(c => c with { ShowClockAlways = ChkShowAlways.IsChecked == true });
 
     // 종료 예약·카운트다운 탭에서는 게임 시계 대신 그 표시의 견본을 띄워 위치를 끌어 정한다.
     private void OnTabChanged(object sender, SelectionChangedEventArgs e)

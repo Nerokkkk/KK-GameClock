@@ -50,8 +50,11 @@ public sealed record AppConfig
     public bool IsHotkeyEnabled { get; init; } = true;
     public IReadOnlyList<GameProfile> Games { get; init; } = Array.Empty<GameProfile>();
 
-    /// <summary>종료 임박 구간에 등록하지 않은 프로그램/바탕화면에서 쓰는 시계 설정.</summary>
+    /// <summary>등록하지 않은 프로그램/바탕화면에서 쓰는 시계 설정 (종료 임박 구간, 평상시 표시).</summary>
     public GameProfile DefaultProfile { get; init; } = new() { Name = "기본(게임 외 화면)" };
+
+    /// <summary>게임이 아닐 때도 바탕화면/일반 창 위에 기본 프로필 시계를 띄운다.</summary>
+    public bool ShowClockAlways { get; init; }
 
     public ShutdownSettings Shutdown { get; init; } = new();
 
