@@ -217,6 +217,30 @@ public class ShutdownPreemptsCountdownTests
         Assert.True(h.Hub.Display().Look!.IsBold);
     }
 
+    // 강조 시작이 2분보다 늦으면 종료의 초 카운트다운이 먼저 시작되므로 그 시점에 전환한다.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void 강조가_1분이어도_종료_초_카운트다운이_시작되는_120초에_전환한다(bool useColorCycle)
+    {
+        var h = new HubHarness(
+            ShutdownTarget.AddSeconds(-122),
+            HubHarness.ShutdownAt("23:30") with { EmphasisMinutes = 1, UseColorCycle = useColorCycle },
+            HubHarness.CountdownAt(HubHarness.At(23, 29)));
+
+        h.RunUntil(ShutdownTarget.AddSeconds(-121));
+        Assert.Empty(h.PreemptedAt); // 직전
+        Assert.True(h.Hub.Countdown.IsShowing);
+
+        h.RunUntil(ShutdownTarget.AddSeconds(-120));
+        Assert.Equal(new[] { ShutdownTarget.AddSeconds(-120) }, h.PreemptedAt); // 정각
+        Assert.True(h.Hub.Display().Stage.HasFlag(DisplayStage.Shutdown));
+        Assert.StartsWith("120", h.Hub.Display().Look!.Text);
+
+        h.RunUntil(ShutdownTarget.AddSeconds(-119));
+        Assert.Single(h.PreemptedAt); // 직후
+    }
+
     [Fact]
     public void 전환_뒤에는_종료_예약이_표시되고_카운트다운은_끝나지_않는다()
     {

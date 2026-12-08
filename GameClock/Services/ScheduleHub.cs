@@ -15,7 +15,7 @@ public sealed record HubTargets(DateTime? Shutdown, DateTime? Countdown);
 
 /// <summary>
 /// 종료 예약과 카운트다운이 화면·단축키를 함께 쓰는 규칙. UI를 모른다.
-/// 원칙: 종료 예약이 강조 시점에 도달하면 종료가 우선하며, 화면에 나온 카운트다운은 끝낸다.
+/// 원칙: 종료 예약의 강조 또는 초 카운트다운이 시작되면 종료가 우선하며, 화면에 나온 카운트다운은 끝낸다.
 /// </summary>
 public sealed class ScheduleHub
 {
@@ -51,9 +51,12 @@ public sealed class ScheduleHub
     /// <summary>종료 예약 때문에 카운트다운을 끝냈다.</summary>
     public event Action? CountdownPreempted;
 
-    /// <summary>종료 예약이 강조 시점(□분 전)에 도달했는지. 색 순환을 꺼도 같은 시점이다.</summary>
+    /// <summary>
+    /// 종료 표시가 우선하는 구간인지. 강조 시점(□분 전, 색 순환을 꺼도 같음)과
+    /// 2분 초 카운트다운 시작 중 이른 쪽부터다.
+    /// </summary>
     public bool IsShutdownDominant => Shutdown.State is { Target: not null, RemainingSeconds: > 0 } state
-        && state.RemainingSeconds <= _shutdownSettings().EmphasisMinutes * 60;
+        && state.RemainingSeconds <= Math.Max(_shutdownSettings().EmphasisMinutes * 60, ShutdownSchedule.CountdownSeconds);
 
     /// <summary>시뮬레이션은 설정과 무관하게 취소할 수 있다.</summary>
     public bool IsShutdownCancellable => Shutdown.State.IsSimulation || _shutdownSettings().IsCancelAllowed;
