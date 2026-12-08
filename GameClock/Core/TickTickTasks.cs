@@ -15,10 +15,14 @@ public sealed record TickTickTaskDto
     public string? DueDate { get; init; }
     public bool IsAllDay { get; init; }
     public int Status { get; init; }
+    public string? TimeZone { get; init; }
 }
 
 /// <summary>시작·끝 시각이 있는 할일. 시각은 이 PC의 시각이다.</summary>
-public sealed record TimedTask(string Id, string ProjectId, string Title, DateTime Start, DateTime End);
+/// <param name="IsOverdue">기한 지난 할일 목록에서 온 것. 시각의 뜻은 OverdueTasks를 따른다.</param>
+public sealed record TimedTask(
+    string Id, string ProjectId, string Title, DateTime Start, DateTime End,
+    bool IsOverdue = false, bool IsAllDay = false);
 
 public static class TodayTasks
 {
@@ -36,7 +40,7 @@ public static class TodayTasks
     public static (DateTimeOffset From, DateTimeOffset To) QueryRange(DateTime now, TimeZoneInfo zone)
         => (At(now.Date.AddDays(-7), zone), At(now.Date.AddDays(6), zone));
 
-    private static DateTimeOffset At(DateTime local, TimeZoneInfo zone)
+    internal static DateTimeOffset At(DateTime local, TimeZoneInfo zone)
     {
         var unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
         return new DateTimeOffset(unspecified, zone.GetUtcOffset(unspecified));
@@ -54,7 +58,7 @@ public static class TodayTasks
         return new TimedTask(task.Id, task.ProjectId, task.Title ?? "(제목 없음)", start, end);
     }
 
-    private static DateTime? Parse(string? text, TimeZoneInfo zone)
+    internal static DateTime? Parse(string? text, TimeZoneInfo zone)
         => DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var value)
             ? TimeZoneInfo.ConvertTime(value, zone).DateTime
             : null;
@@ -79,6 +83,21 @@ public static class TaskText
 
     /// <summary>총 집중시간: H:MM:SS.</summary>
     public static string Total(TimeSpan total) => $"{(int)total.TotalHours}:{total:mm\\:ss}";
+
+    public static string OverdueRow(TimedTask task) => $"{Deadline(task)} {task.Title}";
+
+    /// <summary>기한 지난 할일의 마감. 하루 종일이면 날짜만.</summary>
+    public static string Deadline(TimedTask task) => task.IsAllDay
+        ? task.Start.ToString("MM'/'dd", CultureInfo.InvariantCulture)
+        : task.End.ToString("MM'/'dd HH:mm", CultureInfo.InvariantCulture);
+
+    /// <summary>하루 종일은 지난 날 수, 시각이 있으면 일·시간·분 중 가장 큰 단위.</summary>
+    public static string Elapsed(TimedTask task, DateTime now)
+    {
+        var passed = task.IsAllDay ? now.Date - task.Start : now - task.End;
+        if (passed.TotalDays >= 1) return $"기한 지남 {(int)passed.TotalDays}일";
+        return passed.TotalHours >= 1 ? $"기한 지남 {(int)passed.TotalHours}시간" : $"기한 지남 {(int)passed.TotalMinutes}분";
+    }
 
     private static string Moment(DateTime time, DateTime now)
         => time.ToString(time.Date == now.Date ? "HH:mm" : "MM'/'dd HH:mm", CultureInfo.InvariantCulture);

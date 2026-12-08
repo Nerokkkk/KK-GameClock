@@ -19,6 +19,9 @@ public interface ITickTickClient
 {
     Task<IReadOnlyList<TickTickTaskDto>> GetUndoneTasksAsync(DateTimeOffset from, DateTimeOffset to);
 
+    /// <summary>시작 시각이 until 이전인 미완료 할일. 한 번에 최대 200건.</summary>
+    Task<IReadOnlyList<TickTickTaskDto>> GetOpenTasksStartedByAsync(DateTimeOffset until);
+
     /// <summary>토큰이 통하는지 읽기 요청으로 확인한다.</summary>
     Task CheckAsync();
 
@@ -48,11 +51,17 @@ public sealed class TickTickClient(HttpClient http, Func<string?> token) : ITick
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    public async Task<IReadOnlyList<TickTickTaskDto>> GetUndoneTasksAsync(DateTimeOffset from, DateTimeOffset to)
+    // projectIds를 생략하면 접근할 수 있는 모든 프로젝트를 찾는다.
+    public Task<IReadOnlyList<TickTickTaskDto>> GetUndoneTasksAsync(DateTimeOffset from, DateTimeOffset to)
+        => ReadTasksAsync("task/undone", new { StartDate = Stamp(from.UtcDateTime), EndDate = Stamp(to.UtcDateTime) });
+
+    // filter의 endDate는 할일의 startDate와 비교한다.
+    public Task<IReadOnlyList<TickTickTaskDto>> GetOpenTasksStartedByAsync(DateTimeOffset until)
+        => ReadTasksAsync("task/filter", new { EndDate = Stamp(until.UtcDateTime), Status = new[] { 0 } });
+
+    private async Task<IReadOnlyList<TickTickTaskDto>> ReadTasksAsync(string path, object query)
     {
-        // projectIds를 생략하면 접근할 수 있는 모든 프로젝트를 찾는다.
-        var body = await SendAsync(HttpMethod.Post, "task/undone",
-            new { StartDate = Stamp(from.UtcDateTime), EndDate = Stamp(to.UtcDateTime) });
+        var body = await SendAsync(HttpMethod.Post, path, query);
         try
         {
             return JsonSerializer.Deserialize<List<TickTickTaskDto>>(body, JsonOptions)

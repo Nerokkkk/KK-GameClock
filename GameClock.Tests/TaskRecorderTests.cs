@@ -25,8 +25,18 @@ internal sealed class FakeTickTick : ITickTickClient
 
     private static TickTickException Unreachable() => new("연결 실패", isUnsent: true);
 
+    public IReadOnlyList<TickTickTaskDto> Undone { get; init; } = Array.Empty<TickTickTaskDto>();
+    public IReadOnlyList<TickTickTaskDto> Started { get; init; } = Array.Empty<TickTickTaskDto>();
+    public DateTimeOffset? StartedUntil { get; private set; }
+
     public Task<IReadOnlyList<TickTickTaskDto>> GetUndoneTasksAsync(DateTimeOffset from, DateTimeOffset to)
-        => Task.FromResult<IReadOnlyList<TickTickTaskDto>>(Array.Empty<TickTickTaskDto>());
+        => Task.FromResult(Undone);
+
+    public Task<IReadOnlyList<TickTickTaskDto>> GetOpenTasksStartedByAsync(DateTimeOffset until)
+    {
+        StartedUntil = until;
+        return Task.FromResult(Started);
+    }
 
     public Task CheckAsync() => Task.CompletedTask;
 

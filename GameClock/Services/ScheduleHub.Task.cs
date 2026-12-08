@@ -31,16 +31,19 @@ public sealed partial class ScheduleHub
     public TaskStartCheck CheckTaskStart(TimedTask task)
     {
         if (IsShutdownDominant) return TaskStartCheck.ShutdownDominant;
-        if (task.End <= _clock()) return TaskStartCheck.Expired;
+        if (IsExpired(task)) return TaskStartCheck.Expired;
 
         return Session is not null || Countdown.Identity is not null ? TaskStartCheck.NeedsConfirm : TaskStartCheck.Ready;
     }
 
-    /// <summary>저장된 카운트다운은 바꾼다(한 번만·타이머는 꺼지고 매일 반복은 남는다).</summary>
+    /// <summary>
+    /// 저장된 카운트다운은 바꾼다(한 번만·타이머는 꺼지고 매일 반복은 남는다).
+    /// 기한 지난 할일은 목표 시각 없이 지금부터 초과 시간을 센다.
+    /// </summary>
     /// <returns>끝 시각이 지났거나, 다른 할일이 진행 중이거나, 종료 예약이 우선하는 구간이면 false.</returns>
     public bool StartTask(TimedTask task)
     {
-        if (Session is not null || task.End <= _clock()) return false;
+        if (Session is not null || IsExpired(task)) return false;
 
         // 시작하자마자 밀려나 0초짜리 정지 알림이 뜨지 않게, 지금 시각으로 갱신한 뒤 거부한다.
         Tick();
@@ -48,11 +51,22 @@ public sealed partial class ScheduleHub
 
         Countdown.Stop();
         Countdown.Tick();
-        Session = new TaskSession(++_sessionCount, task, _clock(), task.End);
+        var now = _clock();
+        Session = new TaskSession(++_sessionCount, task, now, task.End);
         Countdown.Reset();
+        if (task.IsOverdue)
+        {
+            // 0초의 자동 정지 알림은 이미 지난 것으로 둔다.
+            Session = Session with { Due = now, IsArmed = false, IsAsked = true };
+            Countdown.Overrun(now);
+        }
+
         Tick();
         return true;
     }
+
+    // 기한 지난 할일 목록에서 고른 것은 끝 시각이 지나 있어도 시작한다.
+    private bool IsExpired(TimedTask task) => !task.IsOverdue && task.End <= _clock();
 
     /// <returns>그 번호의 할일 카운트다운이 이미 끝났으면 null.</returns>
     public TaskSession? StopTask(int number)
