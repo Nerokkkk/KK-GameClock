@@ -207,6 +207,7 @@ public sealed class ConfigService : IDisposable
             Games = games,
             DefaultProfile = ProfileNormalizer.Normalize(config.DefaultProfile ?? new AppConfig().DefaultProfile) with { ExeName = "" },
             Shutdown = ShutdownNormalizer.Normalize(config.Shutdown, File.Exists),
+            Countdown = ShutdownNormalizer.NormalizeCountdown(config.Countdown, File.Exists),
             Hotkeys = HotkeyMap.Normalize(config.Hotkeys),
         };
     }

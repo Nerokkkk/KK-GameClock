@@ -171,7 +171,7 @@ public sealed class ShutdownScheduler
 
     private void Skip(DateTime target, DateTime now, ShutdownSettings settings)
     {
-        ErrorLog.Write($"예약 시각({target:yyyy-MM-dd HH:mm:ss})의 경고를 보여주지 못해 종료를 건너뜁니다.");
+        ErrorLog.Write($"예약 시각({target:yyyy-MM-dd HH:mm:ss})의 경고를 보여주지 못해 이번 회차를 건너뜁니다.");
         Finish(now, settings);
     }
 

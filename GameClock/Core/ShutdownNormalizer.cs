@@ -44,6 +44,19 @@ public static class ShutdownNormalizer
         };
     }
 
+    /// <summary>카운트다운은 PC를 끄지 않으며 항상 정지할 수 있어야 한다.</summary>
+    public static CountdownSettings NormalizeCountdown(CountdownSettings? settings, Func<string, bool> fileExists)
+    {
+        // with 식은 실제 형식(CountdownSettings)을 유지한다.
+        var normalized = (CountdownSettings)Normalize(settings ?? new CountdownSettings(), fileExists);
+        return normalized with
+        {
+            IsCancelAllowed = true,
+            IsForce = false,
+            FinishSound = Sound(normalized.FinishSound, new CountdownSettings().FinishSound, fileExists),
+        };
+    }
+
     private static OverlayPosition? NormalizePosition(OverlayPosition? position) => position is null ? null : new()
     {
         Anchor = Enum.IsDefined(position.Anchor) ? position.Anchor : new OverlayPosition().Anchor,

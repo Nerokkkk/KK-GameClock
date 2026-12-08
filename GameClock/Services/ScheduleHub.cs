@@ -1,0 +1,108 @@
+using System;
+
+using GameClock.Core;
+using GameClock.Models;
+
+namespace GameClock.Services;
+
+/// <summary>시계 자리에 보일 덮어쓰기와 그 단계.</summary>
+public sealed record HubDisplay(ClockOverride? Look, DisplayStage Stage);
+
+public sealed record HubSnooze(SnoozeTarget Target, SnoozeResult Result);
+
+/// <summary>
+/// 종료 예약과 카운트다운이 화면·단축키를 함께 쓰는 규칙. UI를 모른다.
+/// 원칙: 종료 예약이 강조 시점에 도달하면 종료가 우선하며, 화면에 나온 카운트다운은 끝낸다.
+/// </summary>
+public sealed class ScheduleHub
+{
+    private readonly Func<DateTime> _clock;
+    private readonly Func<ShutdownSettings> _shutdownSettings;
+
+    public ScheduleHub(
+        Func<DateTime> clock,
+        Func<ShutdownSettings> shutdownSettings,
+        Func<ShutdownSettings> countdownSettings,
+        Func<ShutdownSettings, IShutdownExecutor> selectExecutor,
+        Action disableShutdown,
+        Action disableCountdown)
+    {
+        _clock = clock;
+        _shutdownSettings = shutdownSettings;
+        Shutdown = new ShutdownScheduler(clock, shutdownSettings, selectExecutor, disableShutdown);
+        Countdown = new CountdownRunner(clock, countdownSettings, disableCountdown);
+
+        // 곧 끝낼 카운트다운은 알림과 소리도 내지 않는다.
+        Countdown.AlertRaised += alert => { if (!ShouldPreempt) CountdownAlert?.Invoke(alert); };
+        Countdown.FinalSecond += second => { if (!ShouldPreempt) CountdownFinalSecond?.Invoke(second); };
+        Countdown.Finished += () => { if (!ShouldPreempt) CountdownFinished?.Invoke(); };
+    }
+
+    public ShutdownScheduler Shutdown { get; }
+    public CountdownRunner Countdown { get; }
+
+    public event Action<ShutdownAlert>? CountdownAlert;
+    public event Action<int>? CountdownFinalSecond;
+    public event Action? CountdownFinished;
+
+    /// <summary>종료 예약 때문에 카운트다운을 끝냈다.</summary>
+    public event Action? CountdownPreempted;
+
+    /// <summary>종료 예약이 강조 시점(□분 전)에 도달했는지. 색 순환을 꺼도 같은 시점이다.</summary>
+    public bool IsShutdownDominant => Shutdown.State is { Target: not null, RemainingSeconds: > 0 } state
+        && state.RemainingSeconds <= _shutdownSettings().EmphasisMinutes * 60;
+
+    /// <summary>시뮬레이션은 설정과 무관하게 취소할 수 있다.</summary>
+    public bool IsShutdownCancellable => Shutdown.State.IsSimulation || _shutdownSettings().IsCancelAllowed;
+
+    public bool IsShutdownInProgress
+        => IsShutdownCancellable && ShutdownDisplay.IsInProgress(Shutdown.State, _shutdownSettings());
+
+    public CancelPromptKind CancelPrompt => Core.CancelPrompt.Decide(IsShutdownInProgress, Countdown.IsInProgress);
+
+    private bool ShouldPreempt => IsShutdownDominant && Countdown.IsShowing;
+
+    public void Tick()
+    {
+        Shutdown.Tick();
+        PreemptIfNeeded();
+        Countdown.Tick();
+        PreemptIfNeeded();
+    }
+
+    /// <summary>강조 시점 전에는 종료 예약의 남은 시간 표시가 있어도 카운트다운을 보여준다.</summary>
+    public HubDisplay Display()
+    {
+        if (!IsShutdownDominant && Countdown.Display() is { } countdown)
+            return new HubDisplay(countdown, Countdown.Stage | DisplayStage.Timer);
+
+        var settings = _shutdownSettings();
+        return ShutdownDisplay.Override(Shutdown.State, settings) is { } shutdown
+            ? new HubDisplay(shutdown, ShutdownDisplay.StageOf(Shutdown.State, settings) | DisplayStage.Shutdown)
+            : new HubDisplay(null, DisplayStage.None);
+    }
+
+    public HubSnooze TrySnooze()
+    {
+        var shutdown = IsShutdownCancellable ? Remaining(Shutdown.State.Target) : null;
+        var countdown = Countdown.IsOvertime ? null : Remaining(Countdown.State.Target);
+
+        return SnoozeSelection.Choose(shutdown, countdown) switch
+        {
+            SnoozeTarget.Shutdown => new HubSnooze(SnoozeTarget.Shutdown, Shutdown.TrySnooze()),
+            SnoozeTarget.Countdown => new HubSnooze(SnoozeTarget.Countdown, Countdown.TrySnooze()),
+            SnoozeTarget.TooEarly => new HubSnooze(SnoozeTarget.TooEarly, SnoozeResult.TooEarly),
+            _ => new HubSnooze(SnoozeTarget.None, Shutdown.State.Target is not null && !IsShutdownCancellable
+                ? SnoozeResult.NotAllowed
+                : SnoozeResult.NoReservation),
+        };
+    }
+
+    private int? Remaining(DateTime? target)
+        => target is { } at ? ShutdownSchedule.RemainingSeconds(_clock(), at) : null;
+
+    private void PreemptIfNeeded()
+    {
+        if (ShouldPreempt && Countdown.Stop()) CountdownPreempted?.Invoke();
+    }
+}
