@@ -50,10 +50,21 @@ public partial class ShutdownTab : UserControl
         _twoMin = CreateSoundRow("2분 전");
         _sec60 = CreateSoundRow("60초");
         _sec30 = CreateSoundRow("30초");
-        _sec10 = CreateSoundRow("10초");
+        _sec10 = CreateSoundRow("10~1초");
 
         Load(config.Current.Shutdown);
         RefreshStatus();
+        RefreshPosition();
+    }
+
+    /// <summary>현재 저장된 표시 위치를 글로 보여준다.</summary>
+    public void RefreshPosition()
+    {
+        if (_config is null) return;
+
+        TxtPosition.Text = _config.Current.Shutdown.Position is { } p
+            ? $"{AnchorLabels.Of(p.Anchor)}, 여백 X {p.OffsetX} · Y {p.OffsetY}"
+            : "시계 위치를 따름";
     }
 
     private SoundRow CreateSoundRow(string label)
@@ -65,6 +76,7 @@ public partial class ShutdownTab : UserControl
         ChkEnabled.IsChecked = s.IsEnabled;
         CmbMode.SelectedIndex = (int)s.Mode;
         TxtTime.Text = s.Time;
+        MarkTime(isValid: true);
         for (var i = 0; i < _days.Count; i++) _days[i].IsChecked = s.Days.Contains(ShutdownSettings.AllDays[i]);
 
         TxtWarn.Text = s.WarnMinutes.ToString(CultureInfo.InvariantCulture);
@@ -73,6 +85,9 @@ public partial class ShutdownTab : UserControl
         ChkForce.IsChecked = s.IsForce;
         ChkDryRun.IsChecked = s.IsDryRun;
         ChkColorCycle.IsChecked = s.UseColorCycle;
+        TxtEmphasis.Text = s.EmphasisMinutes.ToString(CultureInfo.InvariantCulture);
+        ChkRemaining.IsChecked = s.ShowRemaining;
+        TxtRemaining.Text = s.RemainingMinutes.ToString(CultureInfo.InvariantCulture);
         ChkSuffix.IsChecked = s.ShowSecondsSuffix;
         TxtScale.Text = s.CountdownScale.ToString(CultureInfo.InvariantCulture);
         TxtAlertSeconds.Text = s.AlertSeconds.ToString(CultureInfo.InvariantCulture);
@@ -98,6 +113,9 @@ public partial class ShutdownTab : UserControl
         IsForce = ChkForce.IsChecked == true,
         IsDryRun = ChkDryRun.IsChecked == true,
         UseColorCycle = ChkColorCycle.IsChecked == true,
+        EmphasisMinutes = ReadInt(TxtEmphasis, current.EmphasisMinutes),
+        ShowRemaining = ChkRemaining.IsChecked == true,
+        RemainingMinutes = ReadInt(TxtRemaining, current.RemainingMinutes),
         ShowSecondsSuffix = ChkSuffix.IsChecked == true,
         CountdownScale = double.TryParse(TxtScale.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var scale)
             ? scale : current.CountdownScale,
@@ -120,7 +138,14 @@ public partial class ShutdownTab : UserControl
     {
         if (_config is null) return;
 
-        var draft = ReadDraft(_config.Current.Shutdown);
+        var current = _config.Current.Shutdown;
+        var draft = ReadDraft(current);
+
+        // 쓰지 않는 시각 칸(타이머·예약 끔)이 잘못돼 있으면 저장된 시각을 지킨다. 쓰는 경우는 Build가 거부한다.
+        var isTimeValid = ShutdownSchedule.TryNormalizeTime(TxtTime.Text, out _);
+        var isTimeUsed = draft.IsEnabled && draft.Mode != ShutdownMode.Timer;
+        MarkTime(isTimeValid || draft.Mode == ShutdownMode.Timer);
+        if (!isTimeValid && !isTimeUsed) draft = draft with { Time = current.Time };
         var minutes = ShutdownForm.ParseTimerMinutes(TxtTimerHours.Text, TxtTimerMinutes.Text);
         if (draft.IsEnabled && draft.Mode == ShutdownMode.Timer && minutes is null)
         {
@@ -139,6 +164,34 @@ public partial class ShutdownTab : UserControl
         _config.SaveNow();
         Load(_config.Current.Shutdown);
         TxtMessage.Text = Warnings(_config.Current);
+    }
+
+    private void OnTimeLostFocus(object sender, RoutedEventArgs e)
+    {
+        var isValid = ShutdownSchedule.TryNormalizeTime(TxtTime.Text, out var time);
+        if (isValid) TxtTime.Text = time;
+        MarkTime(isValid);
+    }
+
+    private void MarkTime(bool isValid)
+    {
+        if (isValid)
+        {
+            TxtTime.ClearValue(Control.BorderBrushProperty);
+            TxtTime.ClearValue(Control.ForegroundProperty);
+            TxtTime.ClearValue(Control.BackgroundProperty);
+            return;
+        }
+
+        TxtTime.BorderBrush = System.Windows.Media.Brushes.Red;
+        TxtTime.Foreground = System.Windows.Media.Brushes.Red;
+        TxtTime.Background = System.Windows.Media.Brushes.MistyRose;
+    }
+
+    private void OnResetPositionClick(object sender, RoutedEventArgs e)
+    {
+        _config?.Update(c => c with { Shutdown = c.Shutdown with { Position = null } });
+        RefreshPosition();
     }
 
     private static string Warnings(AppConfig config)

@@ -1,0 +1,15 @@
+<UserControl x:Class="GameClock.Views.HotkeyTab"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Margin="8">
+        <GroupBox Header="[ 종료 예약 &amp; 카운트다운 시계 ]" Padding="8">
+            <StackPanel>
+                <StackPanel x:Name="Rows" />
+                <CheckBox x:Name="ChkToggleEnabled" Content="시계 숨기기/보이기 단축키 사용" Margin="0,12,0,0" Click="OnToggleEnabledClick" />
+            </StackPanel>
+        </GroupBox>
+        <TextBlock x:Name="TxtMessage" Foreground="#B45309" TextWrapping="Wrap" Margin="0,8,0,0" />
+        <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,8,0,0"
+                   Text="[지정]을 누른 뒤 Ctrl·Alt·Shift·Win과 함께 원하는 키를 누릅니다(Esc는 그만두기). 미루기·취소 단축키는 예약이 있을 때만 동작합니다." />
+    </StackPanel>
+</UserControl>

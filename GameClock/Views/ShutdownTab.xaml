@@ -41,8 +41,8 @@
                             </ComboBox>
                         </StackPanel>
                         <StackPanel x:Name="TimePanel" Orientation="Horizontal" Margin="0,8,0,0">
-                            <TextBlock Style="{StaticResource Inline}" Text="종료 시각 (HH:mm)" Margin="0,0,8,0" />
-                            <TextBox x:Name="TxtTime" />
+                            <TextBlock Style="{StaticResource Inline}" Text="종료 시각 HH:mm (24h 표기)" Margin="0,0,8,0" />
+                            <TextBox x:Name="TxtTime" LostFocus="OnTimeLostFocus" ToolTip="밤 11시는 23:00. 2300처럼 숫자만 넣어도 됩니다." />
                         </StackPanel>
                         <StackPanel x:Name="DaysPanel" Orientation="Horizontal" Margin="0,8,0,0" />
                         <StackPanel x:Name="TimerPanel" Orientation="Horizontal" Margin="0,8,0,0">
@@ -70,13 +70,33 @@
 
                 <GroupBox Header="표시">
                     <StackPanel>
-                        <CheckBox x:Name="ChkColorCycle" Content="5분 전부터 배경색 순환 (끄면 굵게만)" />
-                        <CheckBox x:Name="ChkSuffix" Content="카운트다운에 '초' 붙이기" Margin="0,6,0,0" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox x:Name="ChkColorCycle" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox x:Name="TxtEmphasis" />
+                            <TextBlock Style="{StaticResource Inline}" Text="분 전부터 배경색 순환 (1~60, 끄면 굵게만)" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <CheckBox x:Name="ChkRemaining" Content="남은 시간 표시" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <TextBox x:Name="TxtRemaining" />
+                            <TextBlock Style="{StaticResource Inline}" Text="분 전부터 (MM:SS)" />
+                        </StackPanel>
+                        <CheckBox x:Name="ChkSuffix" Content="카운트다운에 '초' 붙이기 (남은 시간 표시를 끈 경우)" Margin="0,6,0,0" />
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <TextBlock Style="{StaticResource Inline}" Text="카운트다운 확대(0.5~4)" Margin="0,0,8,0" />
                             <TextBox x:Name="TxtScale" />
                             <TextBlock Style="{StaticResource Inline}" Text="알림창 유지(초)" Margin="12,0,8,0" />
                             <TextBox x:Name="TxtAlertSeconds" />
+                        </StackPanel>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="표시 위치">
+                    <StackPanel>
+                        <TextBlock TextWrapping="Wrap"
+                                   Text="이 탭을 연 동안 화면의 견본 시계를 마우스로 끌면 강조·카운트다운 위치가 바로 저장됩니다. 게임 시계 위치와는 따로입니다." />
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock x:Name="TxtPosition" Style="{StaticResource Inline}" />
+                            <Button Content="시계 위치를 따르기" Padding="10,2" Click="OnResetPositionClick" />
                         </StackPanel>
                     </StackPanel>
                 </GroupBox>

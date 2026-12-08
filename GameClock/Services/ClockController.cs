@@ -9,7 +9,7 @@ namespace GameClock.Services;
 
 /// <summary>
 /// 맨 앞 창 정보 · 설정 · 사용자 숨김 · 설정창 미리보기를 종합해 오버레이를 보이거나 숨긴다.
-/// 미리보기 중에는 게임 감지를 무시하고 선택한 프로필을 편집 모드로 띄운다.
+/// 미리보기 중에는 게임 감지를 무시하고 선택한 프로필(또는 종료 표시 견본)을 편집 모드로 띄운다.
 /// </summary>
 public sealed class ClockController
 {
@@ -18,7 +18,8 @@ public sealed class ClockController
     private ForegroundInfo? _foreground;
     private string? _previewExe;
     private PxRect? _previewMonitor;
-    private bool _isUserHidden;
+    private bool _isWarningPreview;
+    private ClockVisibility _visibility = new();
     private ClockOverride? _shutdownOverride;
 
     public ClockController(ConfigService config, OverlayWindow overlay)
@@ -29,7 +30,7 @@ public sealed class ClockController
         _overlay.PositionDragged += OnPositionDragged;
     }
 
-    public bool IsUserHidden => _isUserHidden;
+    public bool IsHidden => _visibility.IsHidden;
 
     public event Action? VisibilityChanged;
 
@@ -39,9 +40,9 @@ public sealed class ClockController
         Refresh();
     }
 
-    public void ToggleUserHidden()
+    public void ToggleHidden()
     {
-        _isUserHidden = !_isUserHidden;
+        _visibility = _visibility.Toggle();
         VisibilityChanged?.Invoke();
         Refresh();
     }
@@ -52,6 +53,9 @@ public sealed class ClockController
         if (Equals(shutdownOverride, _shutdownOverride)) return;
 
         _shutdownOverride = shutdownOverride;
+        var wasHidden = _visibility.IsHidden;
+        _visibility = _visibility.WithWarning(shutdownOverride is not null);
+        if (wasHidden != _visibility.IsHidden) VisibilityChanged?.Invoke();
         Refresh();
     }
 
@@ -70,12 +74,30 @@ public sealed class ClockController
             _foreground = null;
         }
 
-        _overlay.SetEditMode(exeName is not null);
+        ApplyEditMode();
         Refresh();
     }
 
+    /// <summary>종료 표시 위치를 드래그로 정하는 미리보기. 게임 미리보기보다 우선한다.</summary>
+    public void SetWarningPreview(bool isOn)
+    {
+        if (isOn == _isWarningPreview) return;
+
+        _isWarningPreview = isOn;
+        ApplyEditMode();
+        Refresh();
+    }
+
+    private void ApplyEditMode() => _overlay.SetEditMode(_isWarningPreview || _previewExe is not null);
+
     private void Refresh()
     {
+        if (_isWarningPreview)
+        {
+            PresentWarningPreview();
+            return;
+        }
+
         if (_previewExe is not null)
         {
             var preview = FindProfile(_previewExe);
@@ -84,15 +106,16 @@ public sealed class ClockController
             return;
         }
 
-        // 종료 임박 구간은 숨김 설정이나 맨 앞 창과 무관하게 항상 보여준다.
-        if (_shutdownOverride is not null)
+        // 종료 임박 구간은 맨 앞 창과 무관하게 보여준다. 평소에 숨겨 두었어도 표시가 시작되면 다시 보인다.
+        if (_shutdownOverride is not null && !_visibility.IsHidden)
         {
             var game = _foreground is null ? null : FindProfile(_foreground.ExeName);
-            _overlay.Present(game ?? _config.Current.DefaultProfile, ActiveMonitor, _shutdownOverride);
+            var basis = game ?? _config.Current.DefaultProfile;
+            _overlay.Present(At(basis, _shutdownOverride.Position), ActiveMonitor, _shutdownOverride);
             return;
         }
 
-        if (_isUserHidden || _foreground is null)
+        if (_visibility.IsHidden || _foreground is null)
         {
             _overlay.HideOverlay();
             return;
@@ -108,6 +131,20 @@ public sealed class ClockController
         _overlay.Present(profile, NativeMethods.GetMonitorOfWindow(_foreground.Hwnd));
     }
 
+    private void PresentWarningPreview()
+    {
+        var settings = _config.Current.Shutdown;
+        var sample = new ShutdownState(ShutdownPhase.Countdown, DateTime.MaxValue, ShutdownSchedule.CountdownSeconds, false);
+        var look = _shutdownOverride ?? ShutdownDisplay.Override(sample, settings) ?? new ClockOverride(null, null, null, 1.0);
+        _overlay.Present(
+            At(_config.Current.DefaultProfile, settings.Position),
+            _previewMonitor ?? NativeMethods.GetPrimaryMonitor(), look);
+    }
+
+    private static GameProfile At(GameProfile profile, OverlayPosition? position) => position is null
+        ? profile
+        : profile with { Anchor = position.Anchor, OffsetX = position.OffsetX, OffsetY = position.OffsetY };
+
     private GameProfile? FindProfile(string exeName)
     {
         var normalized = ProfileNormalizer.NormalizeExe(exeName);
@@ -117,6 +154,14 @@ public sealed class ClockController
 
     private void OnPositionDragged(Anchor anchor, int offsetX, int offsetY, PxRect monitor)
     {
+        if (_isWarningPreview)
+        {
+            _previewMonitor = monitor;
+            var position = new OverlayPosition { Anchor = anchor, OffsetX = offsetX, OffsetY = offsetY };
+            _config.Update(c => c with { Shutdown = c.Shutdown with { Position = position } });
+            return;
+        }
+
         var exe = _previewExe;
         if (exe is null) return;
 

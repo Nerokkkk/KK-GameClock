@@ -3,6 +3,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
 
+using GameClock.Core;
 using GameClock.Services;
 using GameClock.Views;
 
@@ -27,7 +28,8 @@ public partial class App : Application
     private ClockController? _controller;
     private ForegroundWatcher? _watcher;
     private TrayIconService? _tray;
-    private HotkeyService? _hotkey;
+    private Win32HotkeyRegistrar? _registrar;
+    private HotkeyManager? _hotkeys;
     private SettingsWindow? _settings;
     private ShutdownCoordinator? _shutdown;
 
@@ -70,31 +72,42 @@ public partial class App : Application
 
         _tray = new TrayIconService();
         _tray.OpenSettingsRequested += OpenSettings;
-        _tray.ToggleVisibilityRequested += () => _controller.ToggleUserHidden();
+        _tray.ToggleVisibilityRequested += () => _controller.ToggleHidden();
         _tray.AutostartToggleRequested += requested => SetAutostart(requested);
         _tray.ExitRequested += ExitApplication;
-        _controller.VisibilityChanged += () => _tray.SetHiddenState(_controller.IsUserHidden);
+        _controller.VisibilityChanged += () => _tray.SetHiddenState(_controller.IsHidden);
 
         // 설정 파일이 기준이다. 켜져 있으면 exe를 옮긴 경우에도 최신 경로로 다시 등록하고, 꺼져 있으면 레지스트리 항목을 제거한다.
         if (!_paths.IsSandbox && (_config.Current.Autostart || AutostartService.IsEnabled()))
             AutostartService.SetEnabled(_config.Current.Autostart);
         _tray.SetAutostartChecked(_config.Current.Autostart);
 
-        _hotkey = new HotkeyService(0x6B6B, 'T');
-        _hotkey.Pressed += () => _controller.ToggleUserHidden();
-        if (!_hotkey.SetEnabled(_config.Current.IsHotkeyEnabled))
-        {
-            _tray.ShowBalloon("단축키 Ctrl+Alt+T를 등록하지 못했습니다. 다른 프로그램이 사용 중일 수 있습니다.");
-        }
+        var hotkeys = StartHotkeys(_config, _controller, _tray);
 
         _watcher = new ForegroundWatcher();
         _watcher.Polled += _controller.OnForeground;
         _watcher.Start();
 
-        _shutdown = new ShutdownCoordinator(_config, _controller, _tray, _paths);
+        _shutdown = new ShutdownCoordinator(_config, _controller, _tray, _paths, hotkeys);
         _shutdown.Start();
 
         if (_config.IsFirstRun) _tray.ShowBalloon("트레이 아이콘을 더블클릭하면 설정창이 열립니다.");
+    }
+
+    private HotkeyManager StartHotkeys(ConfigService config, ClockController controller, TrayIconService tray)
+    {
+        _registrar = new Win32HotkeyRegistrar();
+        _hotkeys = new HotkeyManager(
+            _registrar, () => config.Current.Hotkeys, changed => config.Update(c => c with { Hotkeys = changed }));
+        _hotkeys.Pressed += action =>
+        {
+            if (action == HotkeyAction.ToggleClock) controller.ToggleHidden();
+        };
+
+        if (!_hotkeys.SetWanted(HotkeyAction.ToggleClock, config.Current.IsHotkeyEnabled))
+            tray.ShowBalloon($"단축키 {config.Current.Hotkeys.ToggleClock}를 등록하지 못했습니다. 다른 프로그램이 사용 중일 수 있습니다.");
+
+        return _hotkeys;
     }
 
     private bool SetAutostart(bool isEnabled)
@@ -108,7 +121,12 @@ public partial class App : Application
 
     private bool SetHotkey(bool isEnabled)
     {
-        if (_config is null || _hotkey is null || !_hotkey.SetEnabled(isEnabled)) return false;
+        if (_config is null || _hotkeys is null) return false;
+        if (!_hotkeys.SetWanted(HotkeyAction.ToggleClock, isEnabled))
+        {
+            _hotkeys.SetWanted(HotkeyAction.ToggleClock, false);
+            return false;
+        }
 
         _config.Update(c => c with { IsHotkeyEnabled = isEnabled });
         return true;
@@ -116,7 +134,7 @@ public partial class App : Application
 
     private void OpenSettings()
     {
-        if (_config is null || _controller is null || _shutdown is null) return;
+        if (_config is null || _controller is null || _shutdown is null || _hotkeys is null) return;
 
         if (_settings is not null)
         {
@@ -124,7 +142,7 @@ public partial class App : Application
             return;
         }
 
-        _settings = new SettingsWindow(_config, _controller, _shutdown, SetAutostart, SetHotkey);
+        _settings = new SettingsWindow(_config, _controller, _shutdown, _hotkeys, SetAutostart, SetHotkey);
         _settings.Closed += (_, _) => _settings = null;
         _settings.Show();
         _settings.Activate();
@@ -136,7 +154,8 @@ public partial class App : Application
         _shutdown?.Dispose();
         _showSettingsWait?.Unregister(null);
         _settings?.Close();
-        _hotkey?.Dispose();
+        _hotkeys?.Dispose();
+        _registrar?.Dispose();
         _config?.Dispose(); // 저장 실패 경고가 해제된 트레이로 가지 않도록 트레이보다 먼저 정리한다.
         _tray?.Dispose();
         _overlay?.Close();

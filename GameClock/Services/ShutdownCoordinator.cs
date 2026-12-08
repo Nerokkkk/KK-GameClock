@@ -18,14 +18,17 @@ public sealed class ShutdownCoordinator : IDisposable
     private readonly bool _isSandbox;
     private readonly ShutdownScheduler _scheduler;
     private readonly AlertSoundPlayer _sound = AlertSoundPlayer.CreateReal();
-    private readonly HotkeyService _snoozeKey = new(0x6B6C, 'S');
-    private readonly HotkeyService _cancelKey = new(0x6B6D, 'C');
+    private readonly HotkeyManager _hotkeys;
     private readonly DispatcherTimer _timer;
     private AlertWindow? _alert;
+    private ChoiceWindow? _prompt;
+    private DateTime? _promptTarget;
     private bool _areHotkeysWanted;
 
-    public ShutdownCoordinator(ConfigService config, ClockController controller, TrayIconService tray, AppPaths paths)
+    public ShutdownCoordinator(
+        ConfigService config, ClockController controller, TrayIconService tray, AppPaths paths, HotkeyManager hotkeys)
     {
+        _hotkeys = hotkeys;
         _config = config;
         _controller = controller;
         _tray = tray;
@@ -40,12 +43,12 @@ public sealed class ShutdownCoordinator : IDisposable
             DisableReservation);
 
         _scheduler.AlertRaised += OnAlert;
+        _scheduler.FinalSecond += _ => PlayFinalSecond();
         _scheduler.Executing += _config.SaveNow;
         _scheduler.ExecutionFailed += () => _tray.ShowBalloon("Windows 종료에 실패했습니다. error.log를 확인해 주세요.");
         _tray.CancelShutdownRequested += Cancel;
         _tray.SnoozeShutdownRequested += Snooze;
-        _snoozeKey.Pressed += Snooze;
-        _cancelKey.Pressed += Cancel;
+        _hotkeys.Pressed += OnHotkey;
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _timer.Tick += (_, _) => Update();
@@ -70,13 +73,25 @@ public sealed class ShutdownCoordinator : IDisposable
 
     public void Snooze()
     {
-        var wasSimulation = State.IsSimulation;
-        var isDone = _scheduler.Snooze();
-        if (isDone) CloseAlert();
+        var result = _scheduler.TrySnooze();
+        if (result == SnoozeResult.Done) CloseAlert();
         Publish();
-        if (isDone) _tray.ShowBalloon($"종료를 미뤘습니다. {State.Target:HH:mm}에 종료합니다.");
-        else if (wasSimulation) _tray.ShowBalloon("실제 종료 예약이 가까워 시뮬레이션은 더 미룰 수 없습니다.");
-        else if (State.Target is not null) _tray.ShowBalloon("미루기가 허용되지 않은 예약입니다.");
+
+        switch (result)
+        {
+            case SnoozeResult.Done:
+                _tray.ShowBalloon($"종료를 미뤘습니다. {State.Target:HH:mm}에 종료합니다.");
+                break;
+            case SnoozeResult.TooEarly:
+                Notice("종료 시간이 5분 남았을 때부터 사용 가능합니다.");
+                break;
+            case SnoozeResult.NearReservation:
+                _tray.ShowBalloon("실제 종료 예약이 가까워 시뮬레이션은 더 미룰 수 없습니다.");
+                break;
+            case SnoozeResult.NotAllowed:
+                _tray.ShowBalloon("미루기가 허용되지 않은 예약입니다.");
+                break;
+        }
     }
 
     /// <summary>2분 5초짜리 드라이런 연습. 실제 종료 예약이 가까우면 false.</summary>
@@ -92,9 +107,42 @@ public sealed class ShutdownCoordinator : IDisposable
     public void Dispose()
     {
         _timer.Stop();
+        _hotkeys.Pressed -= OnHotkey;
         CloseAlert();
-        _snoozeKey.Dispose();
-        _cancelKey.Dispose();
+        _prompt?.Close();
+    }
+
+    private void OnHotkey(HotkeyAction action)
+    {
+        if (action == HotkeyAction.Snooze) Snooze();
+        else if (action == HotkeyAction.Cancel) AskCancel();
+    }
+
+    // 팝업이 떠 있어도 타이머는 계속 돌며, 0초가 되면 답과 무관하게 실행된다.
+    private void AskCancel()
+    {
+        if (_prompt is not null)
+        {
+            _prompt.Activate();
+            return;
+        }
+
+        if (!ShutdownDisplay.IsInProgress(State, _config.Current.Shutdown))
+        {
+            Notice("지금 취소할 진행 중인 종료 예약이 없습니다.");
+            return;
+        }
+
+        var target = State.Target;
+        _promptTarget = target;
+        _prompt = new ChoiceWindow("종료 예약을 취소하시겠습니까?", new[] { "예", "아니오" }, defaultIndex: 0, escapeIndex: 1);
+        _prompt.Closed += (_, _) => _prompt = null;
+        _prompt.Chosen += index =>
+        {
+            // 답하기 전에 그 회차가 이미 끝났다면 다음 예약을 취소하지 않는다.
+            if (index == 0 && State.Target == target) Cancel();
+        };
+        _prompt.ShowOn(_controller.ActiveMonitor);
     }
 
     private void Update()
@@ -110,8 +158,9 @@ public sealed class ShutdownCoordinator : IDisposable
         var canCancel = state.Target is not null && (state.IsSimulation || settings.IsCancelAllowed);
 
         _controller.SetShutdownOverride(ShutdownDisplay.Override(state, settings));
-        _tray.SetShutdownStatus(ShutdownDisplay.StatusText(state, DateTime.Now), canCancel, settings.SnoozeMinutes);
+        _tray.SetShutdownStatus(ShutdownDisplay.StatusText(state, DateTime.Now), canCancel, settings.SnoozeMinutes, _config.Current.Hotkeys);
         SetHotkeys(canCancel);
+        if (_prompt is not null && state.Target != _promptTarget) _prompt.Close();
     }
 
     // 예약이 있을 때만 단축키를 점유한다.
@@ -120,23 +169,39 @@ public sealed class ShutdownCoordinator : IDisposable
         if (isWanted == _areHotkeysWanted) return;
         _areHotkeysWanted = isWanted;
 
-        var isSnoozeApplied = _snoozeKey.SetEnabled(isWanted);
-        var isCancelApplied = _cancelKey.SetEnabled(isWanted);
+        var isSnoozeApplied = _hotkeys.SetWanted(HotkeyAction.Snooze, isWanted);
+        var isCancelApplied = _hotkeys.SetWanted(HotkeyAction.Cancel, isWanted);
         if (!isSnoozeApplied || !isCancelApplied)
-            _tray.ShowBalloon("Ctrl+Alt+S/C 단축키를 등록하지 못했습니다. 트레이 메뉴로 미루기/취소할 수 있습니다.");
+            _tray.ShowBalloon("미루기/취소 단축키를 등록하지 못했습니다. 트레이 메뉴를 쓰거나 설정의 단축키 탭에서 바꿔 주세요.");
     }
 
     private void OnAlert(ShutdownAlert alert)
     {
         var settings = _config.Current.Shutdown;
-        var hint = ShutdownDisplay.AlertHint(settings, _scheduler.State.IsSimulation, _isSandbox);
+        var hint = ShutdownDisplay.AlertHint(
+            settings, _scheduler.State.IsSimulation, _isSandbox, _config.Current.Hotkeys);
 
-        CloseAlert();
-        _alert = new AlertWindow(
-            ShutdownSchedule.AlertMessage(alert.RemainingSeconds), hint,
+        ShowAlert(ShutdownSchedule.AlertMessage(alert.RemainingSeconds), hint,
             ShutdownDisplay.AlertDurationSeconds(alert.Kind, settings.AlertSeconds));
+
+        // 10초 알림의 소리는 매초 효과음(PlayFinalSecond)이 대신한다.
+        if (alert.Kind != AlertKind.Sec10)
+            _sound.Play(ShutdownDisplay.SoundFor(settings.Sounds, alert.Kind), settings.Volume);
+    }
+
+    private void PlayFinalSecond()
+    {
+        var settings = _config.Current.Shutdown;
+        _sound.Play(settings.Sounds.Sec10, settings.Volume);
+    }
+
+    private void Notice(string message) => ShowAlert(message, "", _config.Current.Shutdown.AlertSeconds);
+
+    private void ShowAlert(string message, string hint, int seconds)
+    {
+        CloseAlert();
+        _alert = new AlertWindow(message, hint, seconds);
         _alert.ShowOn(_controller.ActiveMonitor);
-        _sound.Play(ShutdownDisplay.SoundFor(settings.Sounds, alert.Kind), settings.Volume);
     }
 
     private void CloseAlert()
