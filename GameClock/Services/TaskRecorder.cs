@@ -9,7 +9,7 @@ namespace GameClock.Services;
 /// <summary>TickTick에 쓴 결과를 사용자에게 알릴 문구.</summary>
 public sealed record RecordReport(string Message, bool HasFailure);
 
-/// <summary>확정한 정지를 TickTick에 쓴다. 실패한 요청은 한 번 더 시도한다.</summary>
+/// <summary>확정한 정지를 TickTick에 쓴다. 서버에 닿지 않은 요청만 한 번 더 보낸다.</summary>
 public sealed class TaskRecorder(ITickTickClient client)
 {
     /// <summary>카운트다운을 먼저 멈춘 뒤 쓰므로, 쓰기가 실패해도 정지는 된다.</summary>
@@ -63,8 +63,9 @@ public sealed class TaskRecorder(ITickTickClient client)
             }
             catch (TickTickException ex)
             {
-                ErrorLog.Write($"TickTick {what} 실패({attempt}/2): {ex.Message}");
-                if (attempt == 2) return ex.Message;
+                ErrorLog.Write($"TickTick {what} 실패({attempt}회째): {ex.Message}");
+                // 시간 초과나 서버의 답은 다시 보내지 않는다. 집중 기록은 보낼 때마다 새로 생긴다.
+                if (attempt == 2 || !ex.IsUnsent) return ex.Message;
             }
         }
     }

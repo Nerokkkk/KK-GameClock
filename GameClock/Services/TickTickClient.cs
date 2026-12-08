@@ -29,7 +29,11 @@ public interface ITickTickClient
 }
 
 /// <summary>사용자에게 그대로 보여도 되는 문구만 담는다. 요청 헤더·응답 본문·원본 예외는 옮기지 않는다.</summary>
-public sealed class TickTickException(string message) : Exception(message);
+/// <param name="isUnsent">요청이 서버에 닿지 않은 것이 확실한지. 이때만 다시 보내도 중복이 생기지 않는다.</param>
+public sealed class TickTickException(string message, bool isUnsent = false) : Exception(message)
+{
+    public bool IsUnsent { get; } = isUnsent;
+}
 
 /// <summary>개인 API 토큰으로 부르는 실제 클라이언트.</summary>
 public sealed class TickTickClient(HttpClient http, Func<string?> token) : ITickTickClient
@@ -76,6 +80,13 @@ public sealed class TickTickClient(HttpClient http, Func<string?> token) : ITick
     private static string Stamp(DateTime utc)
         => utc.ToString("yyyy-MM-dd'T'HH:mm:ss'+0000'", CultureInfo.InvariantCulture);
 
+    // 연결을 맺는 단계의 실패만 해당한다. 그 뒤의 끊김은 서버가 이미 처리했을 수 있다.
+    private static bool IsUnsent(Exception ex) => ex is HttpRequestException
+    {
+        HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError
+            or HttpRequestError.SecureConnectionError or HttpRequestError.ProxyTunnelError,
+    };
+
     private async Task<string> SendAsync(HttpMethod method, string path, object? body = null)
     {
         var value = token();
@@ -100,7 +111,7 @@ public sealed class TickTickClient(HttpClient http, Func<string?> token) : ITick
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
-            throw new TickTickException("TickTick에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.");
+            throw new TickTickException("TickTick에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.", IsUnsent(ex));
         }
         catch (TaskCanceledException)
         {

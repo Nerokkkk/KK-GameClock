@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 
 using GameClock.Core;
@@ -20,6 +23,8 @@ internal sealed class FakeTickTick : ITickTickClient
     public int CompleteFailures { get; set; }
     public int FocusFailures { get; set; }
 
+    private static TickTickException Unreachable() => new("연결 실패", isUnsent: true);
+
     public Task<IReadOnlyList<TickTickTaskDto>> GetUndoneTasksAsync(DateTimeOffset from, DateTimeOffset to)
         => Task.FromResult<IReadOnlyList<TickTickTaskDto>>(Array.Empty<TickTickTaskDto>());
 
@@ -28,13 +33,13 @@ internal sealed class FakeTickTick : ITickTickClient
     public Task CompleteTaskAsync(string projectId, string taskId)
     {
         Calls.Add($"complete {projectId}/{taskId}");
-        return CompleteFailures-- > 0 ? Task.FromException(new TickTickException("연결 실패")) : Task.CompletedTask;
+        return CompleteFailures-- > 0 ? Task.FromException(Unreachable()) : Task.CompletedTask;
     }
 
     public Task CreateFocusAsync(string taskId, DateTime start, DateTime end)
     {
         Calls.Add($"focus {taskId} {start:HH:mm:ss}-{end:HH:mm:ss}");
-        return FocusFailures-- > 0 ? Task.FromException(new TickTickException("연결 실패")) : Task.CompletedTask;
+        return FocusFailures-- > 0 ? Task.FromException(Unreachable()) : Task.CompletedTask;
     }
 }
 
@@ -272,4 +277,61 @@ public class TaskStopTests
         Assert.True(report!.HasFailure);
         Assert.Contains("완료 처리 실패", report.Message);
     }
+}
+
+/// <summary>집중 기록 POST는 멱등하지 않다. 실제 클라이언트로 서버에 보낸 횟수를 센다.</summary>
+public class TickTickRetryTests
+{
+    private sealed class CountingHandler(Func<HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        public int Sent { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            Sent++;
+            return Task.FromResult(respond());
+        }
+    }
+
+    // 완료 처리까지 하면 요청이 두 종류이므로 기대 횟수는 종류마다 같다.
+    private static async Task<int> Send(Func<HttpResponseMessage> respond, bool isComplete)
+    {
+        var handler = new CountingHandler(respond);
+        var client = new TickTickClient(new HttpClient(handler), () => "fake-token-for-test-1234");
+        var start = At(14, 0);
+        var session = new TaskSession(1, TaskUntil(At(15, 0)), start, At(15, 0));
+        var decision = new TaskStopDecision(isComplete, At(14, 30), isComplete ? null : 30);
+
+        var report = await new TaskRecorder(client).RecordAsync(session, decision);
+
+        Assert.True(report.HasFailure);
+        return handler.Sent;
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public async Task 시간_초과는_다시_보내지_않는다(bool isComplete, int sent)
+        => Assert.Equal(sent, await Send(() => throw new TaskCanceledException(), isComplete));
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.InternalServerError)] // 서버에 닿았으므로 이미 저장했을 수 있다
+    public async Task 서버가_답한_오류는_다시_보내지_않는다(HttpStatusCode status)
+        => Assert.Equal(2, await Send(() => new HttpResponseMessage(status), isComplete: true));
+
+    [Fact]
+    public async Task 보낸_뒤에_끊기면_다시_보내지_않는다()
+        => Assert.Equal(1, await Send(
+            () => throw new HttpRequestException(HttpRequestError.ResponseEnded), isComplete: false));
+
+    [Theory]
+    [InlineData(HttpRequestError.ConnectionError)]
+    [InlineData(HttpRequestError.NameResolutionError)]
+    [InlineData(HttpRequestError.SecureConnectionError)]
+    public async Task 서버에_닿지_못하면_한_번_더_보낸다(HttpRequestError error)
+        => Assert.Equal(2, await Send(() => throw new HttpRequestException(error), isComplete: false));
 }
