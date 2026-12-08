@@ -11,6 +11,8 @@ public static class ShutdownNormalizer
 {
     public const int MinWarnMinutes = 5;
     public const int MaxWarnMinutes = 60;
+    public const int MaxEmphasisMinutes = 60;
+    public const int MaxRemainingMinutes = 24 * 60;
 
     public static IReadOnlyList<string> SystemSoundNames { get; } =
         new[] { "Asterisk", "Beep", "Exclamation", "Hand", "Question" };
@@ -36,8 +38,18 @@ public static class ShutdownNormalizer
             Volume = Math.Clamp(source.Volume, 0, 100),
             CountdownScale = double.IsFinite(source.CountdownScale) ? Math.Clamp(source.CountdownScale, 0.5, 4) : 1.0,
             Sounds = NormalizeSounds(source.Sounds ?? new ShutdownSounds(), fileExists),
+            EmphasisMinutes = Math.Clamp(source.EmphasisMinutes, 1, MaxEmphasisMinutes),
+            RemainingMinutes = Math.Clamp(source.RemainingMinutes, 1, MaxRemainingMinutes),
+            Position = NormalizePosition(source.Position),
         };
     }
+
+    private static OverlayPosition? NormalizePosition(OverlayPosition? position) => position is null ? null : new()
+    {
+        Anchor = Enum.IsDefined(position.Anchor) ? position.Anchor : new OverlayPosition().Anchor,
+        OffsetX = Math.Clamp(position.OffsetX, -10000, 10000),
+        OffsetY = Math.Clamp(position.OffsetY, -10000, 10000),
+    };
 
     private static ShutdownSounds NormalizeSounds(ShutdownSounds sounds, Func<string, bool> fileExists)
     {
