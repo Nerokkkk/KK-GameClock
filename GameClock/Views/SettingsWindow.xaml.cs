@@ -47,6 +47,7 @@ public partial class SettingsWindow : Window
 
         InitializeComponent();
         ShutdownPage.Initialize(config, shutdown);
+        CountdownPage.Initialize(config, shutdown, isCountdown: true);
         HotkeyPage.Initialize(config, hotkeys, setHotkey);
 
         CmbFont.ItemsSource = System.Windows.Media.Fonts.SystemFontFamilies.Select(f => f.Source).OrderBy(n => n).ToList();
@@ -69,6 +70,7 @@ public partial class SettingsWindow : Window
         {
             SyncGlobalCheckBoxes(); // 트레이 메뉴 등 다른 곳에서 바꾼 전역 설정만 반영한다.
             ShutdownPage.RefreshPosition(); // 미리보기 드래그로 바뀐 위치
+            CountdownPage.RefreshPosition();
             return;
         }
 
@@ -272,11 +274,16 @@ public partial class SettingsWindow : Window
         MessageBox.Show(this, "자동 실행 설정을 변경하지 못했습니다.", "GameClock", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
-    // 종료 예약 탭에서는 게임 시계 대신 종료 표시 견본을 띄워 위치를 끌어 정한다.
+    // 종료 예약·카운트다운 탭에서는 게임 시계 대신 그 표시의 견본을 띄워 위치를 끌어 정한다.
     private void OnTabChanged(object sender, SelectionChangedEventArgs e)
     {
         // 안쪽 목록·콤보의 SelectionChanged도 여기로 올라오므로 탭 자체의 변경만 처리한다.
-        if (ReferenceEquals(e.OriginalSource, Tabs)) _controller.SetWarningPreview(ShutdownTabItem?.IsSelected == true);
+        if (!ReferenceEquals(e.OriginalSource, Tabs)) return;
+
+        _controller.SetSchedulePreview(
+            ShutdownTabItem?.IsSelected == true ? SchedulePreview.Shutdown
+            : CountdownTabItem?.IsSelected == true ? SchedulePreview.Countdown
+            : SchedulePreview.None);
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
@@ -285,7 +292,7 @@ public partial class SettingsWindow : Window
     {
         _config.Changed -= OnConfigChanged;
         HotkeyPage.EndCapture();
-        _controller.SetWarningPreview(false);
+        _controller.SetSchedulePreview(SchedulePreview.None);
         _controller.SetPreview(null);
     }
 }

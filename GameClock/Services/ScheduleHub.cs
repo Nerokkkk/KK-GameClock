@@ -10,6 +10,9 @@ public sealed record HubDisplay(ClockOverride? Look, DisplayStage Stage);
 
 public sealed record HubSnooze(SnoozeTarget Target, SnoozeResult Result);
 
+/// <summary>팝업을 띄울 때의 회차. 답할 때 같은 회차인지 확인한다.</summary>
+public sealed record HubTargets(DateTime? Shutdown, DateTime? Countdown);
+
 /// <summary>
 /// 종료 예약과 카운트다운이 화면·단축키를 함께 쓰는 규칙. UI를 모른다.
 /// 원칙: 종료 예약이 강조 시점에 도달하면 종료가 우선하며, 화면에 나온 카운트다운은 끝낸다.
@@ -59,6 +62,33 @@ public sealed class ScheduleHub
         => IsShutdownCancellable && ShutdownDisplay.IsInProgress(Shutdown.State, _shutdownSettings());
 
     public CancelPromptKind CancelPrompt => Core.CancelPrompt.Decide(IsShutdownInProgress, Countdown.IsInProgress);
+
+    public HubTargets Targets => new(Shutdown.State.Target, Countdown.Identity);
+
+    /// <summary>미루기·취소 단축키를 점유할지: 취소할 수 있는 것이 있을 때만.</summary>
+    public bool WantsHotkeys
+        => (Shutdown.State.Target is not null && IsShutdownCancellable) || Countdown.Identity is not null;
+
+    public bool IsUnchanged(CancelPromptKind kind, HubTargets asked)
+    {
+        var isShutdownSame = Shutdown.State.Target == asked.Shutdown;
+        var isCountdownSame = Countdown.Identity == asked.Countdown;
+        return kind switch
+        {
+            CancelPromptKind.Shutdown => isShutdownSame,
+            CancelPromptKind.Countdown => isCountdownSame,
+            CancelPromptKind.Both => isShutdownSame && isCountdownSame,
+            _ => true,
+        };
+    }
+
+    /// <summary>팝업의 답을 실행한다. 그 회차가 이미 끝났으면 아무것도 하지 않는다.</summary>
+    public bool Apply(CancelAction action, HubTargets asked) => action switch
+    {
+        CancelAction.Shutdown => Shutdown.State.Target == asked.Shutdown && Shutdown.Cancel(),
+        CancelAction.Countdown => Countdown.Identity == asked.Countdown && Countdown.Stop(),
+        _ => false,
+    };
 
     private bool ShouldPreempt => IsShutdownDominant && Countdown.IsShowing;
 

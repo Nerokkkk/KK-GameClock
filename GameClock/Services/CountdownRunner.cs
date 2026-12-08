@@ -64,6 +64,11 @@ public sealed class CountdownRunner
 
     public bool IsInProgress => IsOvertime || ShutdownDisplay.IsInProgress(State, _settings());
 
+    /// <summary>트레이와 설정창에 보일 상태. 카운트다운이 없으면 null.</summary>
+    public string? StatusText(DateTime now) => IsOvertime
+        ? $"카운트다운 종료 ({ShutdownDisplay.FormatOvertime(OvertimeSeconds)})"
+        : ShutdownDisplay.StatusText(State, now, "카운트다운");
+
     public void Tick()
     {
         _finishing = State.Target;
