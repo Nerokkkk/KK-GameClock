@@ -23,17 +23,9 @@ public partial class SettingsWindow : Window
     /// <summary>게임 목록에서 "기본(게임 외 화면)" 항목의 키. 실제 게임의 exe 이름은 비어 있지 않다.</summary>
     private const string DefaultKey = "";
 
-    private static readonly string[] AnchorLabels =
-    {
-        "왼쪽 위", "가운데 위", "오른쪽 위",
-        "왼쪽 가운데", "정중앙", "오른쪽 가운데",
-        "왼쪽 아래", "가운데 아래", "오른쪽 아래",
-    };
-
     private readonly ConfigService _config;
     private readonly ClockController _controller;
     private readonly Func<bool, bool> _setAutostart;
-    private readonly Func<bool, bool> _setHotkey;
 
     private bool _isLoading = true;
     private bool _isCommitting;
@@ -45,19 +37,20 @@ public partial class SettingsWindow : Window
         ConfigService config,
         ClockController controller,
         ShutdownCoordinator shutdown,
+        HotkeyManager hotkeys,
         Func<bool, bool> setAutostart,
         Func<bool, bool> setHotkey)
     {
         _config = config;
         _controller = controller;
         _setAutostart = setAutostart;
-        _setHotkey = setHotkey;
 
         InitializeComponent();
         ShutdownPage.Initialize(config, shutdown);
+        HotkeyPage.Initialize(config, hotkeys, setHotkey);
 
         CmbFont.ItemsSource = System.Windows.Media.Fonts.SystemFontFamilies.Select(f => f.Source).OrderBy(n => n).ToList();
-        CmbAnchor.ItemsSource = AnchorLabels;
+        CmbAnchor.ItemsSource = AnchorLabels.All;
 
         _config.Changed += OnConfigChanged;
         Closed += OnClosed;
@@ -75,6 +68,7 @@ public partial class SettingsWindow : Window
         if (_config.Current.Games.SequenceEqual(_lastGames) && Equals(_config.Current.DefaultProfile, _lastDefault))
         {
             SyncGlobalCheckBoxes(); // 트레이 메뉴 등 다른 곳에서 바꾼 전역 설정만 반영한다.
+            ShutdownPage.RefreshPosition(); // 미리보기 드래그로 바뀐 위치
             return;
         }
 
@@ -85,7 +79,6 @@ public partial class SettingsWindow : Window
     {
         // IsChecked를 코드로 바꿔도 Click 이벤트는 다시 발생하지 않는다.
         ChkAutostart.IsChecked = _config.Current.Autostart;
-        ChkHotkey.IsChecked = _config.Current.IsHotkeyEnabled;
     }
 
     /// <summary>이 창이 직접 일으키는 설정 변경. 변경 알림으로 화면 전체가 다시 로드되지 않게 막는다.</summary>
@@ -117,7 +110,6 @@ public partial class SettingsWindow : Window
             GameList.ItemsSource = items;
             CmbCopyFrom.ItemsSource = items;
             ChkAutostart.IsChecked = _config.Current.Autostart;
-            ChkHotkey.IsChecked = _config.Current.IsHotkeyEnabled;
 
             var target = Find(selectExe) ?? games.FirstOrDefault() ?? _config.Current.DefaultProfile;
             _selectedExe = target.ExeName;
@@ -280,14 +272,11 @@ public partial class SettingsWindow : Window
         MessageBox.Show(this, "자동 실행 설정을 변경하지 못했습니다.", "GameClock", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
-    private void OnHotkeyClick(object sender, RoutedEventArgs e)
+    // 종료 예약 탭에서는 게임 시계 대신 종료 표시 견본을 띄워 위치를 끌어 정한다.
+    private void OnTabChanged(object sender, SelectionChangedEventArgs e)
     {
-        var requested = ChkHotkey.IsChecked == true;
-        var isApplied = _setHotkey(requested);
-        if (isApplied) return;
-
-        ChkHotkey.IsChecked = false;
-        MessageBox.Show(this, "단축키 Ctrl+Alt+T를 등록하지 못했습니다. 다른 프로그램이 사용 중일 수 있습니다.", "GameClock", MessageBoxButton.OK, MessageBoxImage.Warning);
+        // 안쪽 목록·콤보의 SelectionChanged도 여기로 올라오므로 탭 자체의 변경만 처리한다.
+        if (ReferenceEquals(e.OriginalSource, Tabs)) _controller.SetWarningPreview(ShutdownTabItem?.IsSelected == true);
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
@@ -295,6 +284,8 @@ public partial class SettingsWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _config.Changed -= OnConfigChanged;
+        HotkeyPage.EndCapture();
+        _controller.SetWarningPreview(false);
         _controller.SetPreview(null);
     }
 }

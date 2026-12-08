@@ -55,6 +55,8 @@ public sealed record AppConfig
 
     public ShutdownSettings Shutdown { get; init; } = new();
 
+    public HotkeySettings Hotkeys { get; init; } = new();
+
     /// <summary>최초 실행 시 채워 두는 기본 게임 목록(사용자가 자유롭게 삭제/수정 가능).</summary>
     public static AppConfig CreateDefault() => new()
     {

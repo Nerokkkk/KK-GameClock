@@ -13,6 +13,8 @@ public sealed record ShutdownState(ShutdownPhase Phase, DateTime? Target, int Re
 
 public sealed record ShutdownAlert(AlertKind Kind, int RemainingSeconds);
 
+public enum SnoozeResult { Done, NoReservation, NotAllowed, TooEarly, NearReservation }
+
 /// <summary>
 /// 예약 종료 상태 머신. 타이머와 UI를 모르며 Tick()을 부를 때마다 벽시계 기준으로 단계를 갱신한다.
 /// 알림은 경계마다 1회, 실행은 예약 1건당 1회만 일어난다.
@@ -29,6 +31,7 @@ public sealed class ShutdownScheduler
     private string? _armedKey;
     private DateTime? _target;
     private DateTime? _simulationTarget;
+    private int _lastFinalSecond = int.MaxValue;
 
     // 마지막으로 "아직 남음"을 확인한 목표와 그 시각. 실행은 이 기록이 최근일 때만 한다.
     private (DateTime Target, DateTime At)? _watched;
@@ -49,6 +52,9 @@ public sealed class ShutdownScheduler
     public ShutdownState State { get; private set; } = ShutdownState.Idle;
 
     public event Action<ShutdownAlert>? AlertRaised;
+
+    /// <summary>마지막 10초 동안 초가 바뀔 때마다 1회. 건너뛴 초는 몰아서 알리지 않는다.</summary>
+    public event Action<int>? FinalSecond;
 
     /// <summary>실행기를 부르기 직전. 설정 저장 등에 쓴다.</summary>
     public event Action? Executing;
@@ -78,6 +84,8 @@ public sealed class ShutdownScheduler
         _watched = (target, now);
         if (ShutdownSchedule.TakeDueAlert(State.RemainingSeconds, settings.WarnMinutes, _fired) is { } kind)
             AlertRaised?.Invoke(new ShutdownAlert(kind, State.RemainingSeconds));
+
+        RaiseFinalSecond(State.RemainingSeconds);
     }
 
     /// <summary>이번 회차를 취소한다. daily는 다음 예약일로, once/timer는 꺼진다.</summary>
@@ -94,19 +102,23 @@ public sealed class ShutdownScheduler
         return true;
     }
 
+    public bool Snooze() => TrySnooze() == SnoozeResult.Done;
+
     /// <summary>목표 시각을 SnoozeMinutes만큼 늦추고 알림을 다시 무장한다. 알림은 다음 Tick에서 울린다.</summary>
-    public bool Snooze()
+    public SnoozeResult TrySnooze()
     {
         var now = _clock();
         var settings = _settings();
         Arm(now, settings);
-        if (CurrentTarget is null || (_simulationTarget is null && !settings.IsCancelAllowed)) return false;
+        if (CurrentTarget is not { } target) return SnoozeResult.NoReservation;
+        if (_simulationTarget is null && !settings.IsCancelAllowed) return SnoozeResult.NotAllowed;
+        if (!ShutdownSchedule.CanSnooze(ShutdownSchedule.RemainingSeconds(now, target))) return SnoozeResult.TooEarly;
 
         var delay = TimeSpan.FromMinutes(settings.SnoozeMinutes);
         if (_simulationTarget is { } simulation)
         {
             // 시뮬레이션이 실제 예약의 경고를 가리면 안 된다.
-            if (IsNearReservation(simulation + delay, settings)) return false;
+            if (IsNearReservation(simulation + delay, settings)) return SnoozeResult.NearReservation;
             _simulationTarget = simulation + delay;
         }
         else
@@ -114,9 +126,9 @@ public sealed class ShutdownScheduler
             _target += delay;
         }
 
-        _fired.Clear();
+        Rearm();
         State = StateOf(now, settings);
-        return true;
+        return SnoozeResult.Done;
     }
 
     /// <summary>예약을 건드리지 않는 연습 실행. 실제 종료가 가까우면 거부한다.</summary>
@@ -128,12 +140,28 @@ public sealed class ShutdownScheduler
         if (IsNearReservation(now + duration, settings)) return false;
 
         _simulationTarget = now + duration;
-        _fired.Clear();
+        Rearm();
         State = StateOf(now, settings);
         return true;
     }
 
     private DateTime? CurrentTarget => _simulationTarget ?? _target;
+
+    /// <summary>알림과 마지막 초 기록을 지워 새 목표에서 다시 울리게 한다.</summary>
+    private void Rearm()
+    {
+        _fired.Clear();
+        _lastFinalSecond = int.MaxValue;
+    }
+
+    private void RaiseFinalSecond(int remaining)
+    {
+        // 시계가 뒤로 가도 같은 초를 다시 울리지 않도록 더 작아졌을 때만 알린다.
+        if (remaining > ShutdownSchedule.FinalSeconds || remaining >= _lastFinalSecond) return;
+
+        _lastFinalSecond = remaining;
+        FinalSecond?.Invoke(remaining);
+    }
 
     private bool IsNearReservation(DateTime simulationEnd, ShutdownSettings settings)
         => _target is { } real && simulationEnd >= real - TimeSpan.FromMinutes(settings.WarnMinutes);
@@ -164,7 +192,7 @@ public sealed class ShutdownScheduler
 
         _armedKey = key;
         _simulationTarget = null;
-        _fired.Clear();
+        Rearm();
         _target = ShutdownSchedule.NextTarget(now, s);
 
         // 확정 시각이 이미 지난 once/timer는 되살아나지 않게 끈다.
@@ -173,7 +201,7 @@ public sealed class ShutdownScheduler
 
     private void Finish(DateTime now, ShutdownSettings settings)
     {
-        _fired.Clear();
+        Rearm();
         if (_simulationTarget is not null)
         {
             _simulationTarget = null;

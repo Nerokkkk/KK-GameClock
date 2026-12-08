@@ -26,7 +26,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TabControl x:Name="Tabs">
+        <TabControl x:Name="Tabs" SelectionChanged="OnTabChanged">
             <TabItem Header="게임">
                 <Grid Margin="8">
                     <Grid.ColumnDefinitions>
@@ -177,8 +177,11 @@
                 </ScrollViewer>
                 </Grid>
             </TabItem>
-            <TabItem Header="종료 예약">
+            <TabItem x:Name="ShutdownTabItem" Header="종료 예약">
                 <views:ShutdownTab x:Name="ShutdownPage" />
+            </TabItem>
+            <TabItem Header="단축키">
+                <views:HotkeyTab x:Name="HotkeyPage" />
             </TabItem>
         </TabControl>
 
@@ -186,7 +189,6 @@
         <Border Grid.Row="1" BorderBrush="#DDD" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,10,0,0">
             <DockPanel LastChildFill="False">
                 <CheckBox x:Name="ChkAutostart" DockPanel.Dock="Left" Content="윈도우 부팅 시 자동 실행" VerticalAlignment="Center" Click="OnAutostartClick" />
-                <CheckBox x:Name="ChkHotkey" DockPanel.Dock="Left" Content="단축키 Ctrl+Alt+T로 시계 숨기기/보이기" Margin="20,0,0,0" VerticalAlignment="Center" Click="OnHotkeyClick" />
                 <Button DockPanel.Dock="Right" Content="닫기" Padding="20,4" Click="OnCloseClick" />
             </DockPanel>
         </Border>

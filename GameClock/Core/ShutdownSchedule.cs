@@ -15,6 +15,10 @@ public static class ShutdownSchedule
 
     public const int EmphasisSeconds = 300;
     public const int CountdownSeconds = 120;
+    public const int SnoozeWindowSeconds = 300;
+
+    /// <summary>마지막 이 초부터는 매초 효과음을 낸다.</summary>
+    public const int FinalSeconds = 10;
 
     /// <summary>now보다 뒤에 있는 다음 목표 시각. 예약이 없으면 null.</summary>
     public static DateTime? NextTarget(DateTime now, ShutdownSettings settings)
@@ -36,6 +40,20 @@ public static class ShutdownSchedule
         time = isParsed ? parsed.ToTimeSpan() : default;
         return isParsed;
     }
+
+    /// <summary>시각 입력을 HH:mm으로 바꾼다. "1043"·"943"처럼 숫자만 넣어도 콜론을 넣어 준다.</summary>
+    public static bool TryNormalizeTime(string? text, out string normalized)
+    {
+        var input = text?.Trim() ?? "";
+        if (input.Length is 3 or 4 && input.All(char.IsAsciiDigit)) input = input.Insert(input.Length - 2, ":");
+
+        var isValid = TryParseTime(input, out var time);
+        normalized = isValid ? time.ToString(@"hh\:mm") : "";
+        return isValid;
+    }
+
+    /// <summary>미루기는 종료까지 5분 미만 남았을 때부터 허용한다.</summary>
+    public static bool CanSnooze(int remaining) => remaining < SnoozeWindowSeconds;
 
     public static bool IsMissed(DateTime now, DateTime target) => now - target > Grace;
 

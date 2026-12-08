@@ -3,6 +3,8 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
+using GameClock.Models;
+
 namespace GameClock.Services;
 
 /// <summary>작업표시줄 트레이 아이콘과 우클릭 메뉴.</summary>
@@ -27,8 +29,8 @@ public sealed class TrayIconService : IDisposable
         _autostartItem.Click += (_, _) => AutostartToggleRequested?.Invoke(!_autostartItem.Checked);
 
         _shutdownStatusItem = new ToolStripMenuItem { Enabled = false, Available = false };
-        _cancelItem = new ToolStripMenuItem("이번 종료 취소  (Ctrl+Alt+C)", null, (_, _) => CancelShutdownRequested?.Invoke()) { Available = false };
-        _snoozeItem = new ToolStripMenuItem("미루기  (Ctrl+Alt+S)", null, (_, _) => SnoozeShutdownRequested?.Invoke()) { Available = false };
+        _cancelItem = new ToolStripMenuItem("이번 종료 취소", null, (_, _) => CancelShutdownRequested?.Invoke()) { Available = false };
+        _snoozeItem = new ToolStripMenuItem("미루기", null, (_, _) => SnoozeShutdownRequested?.Invoke()) { Available = false };
         _shutdownSeparator = new ToolStripSeparator { Available = false };
 
         _menu = new ContextMenuStrip();
@@ -51,7 +53,7 @@ public sealed class TrayIconService : IDisposable
     public event Action? SnoozeShutdownRequested;
 
     /// <param name="status">예약 상태 문구. null이면 예약 항목을 숨긴다.</param>
-    public void SetShutdownStatus(string? status, bool canCancel, int snoozeMinutes)
+    public void SetShutdownStatus(string? status, bool canCancel, int snoozeMinutes, HotkeySettings hotkeys)
     {
         var hasReservation = status is not null;
         _shutdownStatusItem.Text = status ?? "";
@@ -59,7 +61,8 @@ public sealed class TrayIconService : IDisposable
         _shutdownSeparator.Available = hasReservation;
         _cancelItem.Available = hasReservation && canCancel;
         _snoozeItem.Available = hasReservation && canCancel;
-        _snoozeItem.Text = $"{snoozeMinutes}분 미루기  (Ctrl+Alt+S)";
+        _snoozeItem.Text = $"{snoozeMinutes}분 미루기  ({hotkeys.Snooze})";
+        _cancelItem.Text = $"이번 종료 취소  ({hotkeys.Cancel})";
         _icon.Text = hasReservation ? $"GameClock - {status}" : "GameClock";
     }
 

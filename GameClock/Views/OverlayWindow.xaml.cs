@@ -37,7 +37,7 @@ public partial class OverlayWindow : Window
     /// <summary>드래그가 끝났을 때 새 앵커, 여백(px), 그리고 창이 놓인 모니터를 알린다.</summary>
     public event Action<Anchor, int, int, PxRect>? PositionDragged;
 
-    /// <param name="clockOverride">종료 임박 구간의 덮어쓰기(굵게·배경색·카운트다운). 평소에는 null.</param>
+    /// <param name="clockOverride">종료 임박 구간의 덮어쓰기(굵게·배경색·남은 시간). 평소에는 null.</param>
     public void Present(GameProfile profile, PxRect monitor, ClockOverride? clockOverride = null)
     {
         var isStyleChanged = !Equals(profile, _profile) || !Equals(clockOverride, _override);
@@ -137,7 +137,7 @@ public partial class OverlayWindow : Window
         var hasOutline = _profile.HasOutline && _override?.TextColor is null;
         var outline = hasOutline ? new SolidColorBrush(ParseColor(_profile.OutlineColor)) : null;
         ClockText.Set(text, new FontFamily(_profile.FontFamily), _profile.FontSize * (_override?.Scale ?? 1.0),
-            _override is not null || _profile.IsBold, fill, outline);
+            _override?.IsBold == true || _profile.IsBold, fill, outline);
 
         UpdateLayout();
         Reposition();

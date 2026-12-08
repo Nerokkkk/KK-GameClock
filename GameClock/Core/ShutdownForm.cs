@@ -34,8 +34,9 @@ public static class ShutdownForm
                 : new(null, "타이머는 1분에서 24시간 사이로 입력해 주세요.");
         }
 
-        if (!ShutdownSchedule.TryParseTime(draft.Time, out _))
-            return new(null, "시각을 HH:mm 형식(예: 23:30)으로 입력해 주세요.");
+        if (!ShutdownSchedule.TryNormalizeTime(draft.Time, out var time))
+            return new(null, "없는 시각입니다. 23:30 또는 2330처럼 입력해 주세요.");
+        draft = draft with { Time = time };
 
         if (draft.Mode == ShutdownMode.Daily)
         {
